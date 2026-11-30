@@ -9,11 +9,11 @@
 import AppKit
 import SwiftUI
 
-final class DockFloatingPanel<Content: View>: NSPanel {
+final class DockFloatingPanel: NSPanel {
     private let hosting: NSHostingView<AnyView>
     private let acceptsKey: Bool
 
-    init(acceptsKey: Bool, @ViewBuilder content: () -> Content) {
+    init<Content: View>(acceptsKey: Bool, @ViewBuilder content: () -> Content) {
         self.acceptsKey = acceptsKey
         hosting = NSHostingView(rootView: AnyView(EmptyView()))
         super.init(

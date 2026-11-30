@@ -85,6 +85,29 @@ enum SelfTest {
         let unknownSettings = BuiltInTemplates.all.flatMap { ($0.settings ?? [:]).keys }.filter { SettingsRegistry.shared.descriptors[$0] == nil }
         check(unknownSettings.isEmpty, "templates only use known settings \(unknownSettings)")
 
+        if CommandLine.arguments.contains("--models") {
+            print("Model tiers")
+            let ambiguous = ActivitySnapshot(bundleIdentifier: "com.example.editor", appName: "Scrivener", windowTitle: "Chapter 3 – Draft.scriv", host: nil, idleSeconds: 0, timestamp: Date())
+            let foundation = FoundationModelsClassifier()
+            let fmAvailable = blocking { await foundation.isAvailable() } ?? false
+            print("  · Apple Intelligence available: \(fmAvailable)")
+            if fmAvailable {
+                let started = Date()
+                let result = blocking { await foundation.classify(activity: ambiguous, modes: modes, active: writing) }
+                print("  · \(String(format: "%.2f", Date().timeIntervalSince(started)))s → \(String(describing: result ?? nil))")
+                check(result??.modeID == "writing", "Foundation Models puts a Scrivener draft in Writing")
+            }
+            let ollama = OllamaClassifier()
+            let ollamaAvailable = blocking { await ollama.isAvailable() } ?? false
+            print("  · Ollama available: \(ollamaAvailable) (model \(ollama.model))")
+            if ollamaAvailable {
+                let started = Date()
+                let result = blocking { await ollama.classify(activity: ambiguous, modes: modes, active: writing) }
+                print("  · \(String(format: "%.2f", Date().timeIntervalSince(started)))s → \(String(describing: result ?? nil))")
+                check(result??.modeID == "writing", "Ollama puts a Scrivener draft in Writing")
+            }
+        }
+
         if includeClaude {
             print("Claude")
             let status = blocking { await ClaudeCLI.shared.authStatus() }
@@ -105,19 +128,25 @@ enum SelfTest {
         ActivitySnapshot(bundleIdentifier: bundle, appName: bundle, windowTitle: nil, host: host, idleSeconds: 0, timestamp: Date())
     }
 
-    /// Runs async work to completion from the synchronous CLI.
-    private static func blocking<T>(_ work: @escaping @Sendable () async -> T) -> T? {
-        let semaphore = DispatchSemaphore(value: 0)
+    /// Runs async work to completion from the synchronous CLI. Spins the
+    /// main run loop instead of blocking it, because main-actor work (most
+    /// of the app's types) is scheduled there.
+    private static func blocking<T>(_ work: @escaping () async -> T) -> T? {
         let box = Box<T>()
-        Task.detached {
+        Task { @MainActor in
             box.value = await work()
-            semaphore.signal()
+            box.done = true
         }
-        semaphore.wait()
+        while !box.done {
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05))
+        }
         return box.value
     }
 
-    private final class Box<T>: @unchecked Sendable {
+    // nonisolated: a main-actor-isolated deinit on this generic class crashes
+    // the Swift 6.3 optimizer in Release builds.
+    private nonisolated final class Box<T>: @unchecked Sendable {
         var value: T?
+        var done = false
     }
 }

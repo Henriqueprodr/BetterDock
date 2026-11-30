@@ -68,7 +68,7 @@ enum DriftNudgePresenter {
     static func dismiss() {
         hideTask?.cancel()
         hideTask = nil
-        (panel as? DockFloatingPanel<DriftNudgeView>)?.dismissAnimated()
+        (panel as? DockFloatingPanel)?.dismissAnimated()
         panel = nil
     }
 }
@@ -140,7 +140,7 @@ enum HeldDigestPresenter {
     }
 
     static func dismiss() {
-        (panel as? DockFloatingPanel<HeldDigestView>)?.dismissAnimated()
+        (panel as? DockFloatingPanel)?.dismissAnimated()
         panel = nil
     }
 }

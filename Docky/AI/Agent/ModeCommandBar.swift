@@ -13,7 +13,7 @@ import SwiftUI
 final class ModeCommandBar {
     static let shared = ModeCommandBar()
 
-    private var panel: DockFloatingPanel<ModeCommandBarView>?
+    private var panel: DockFloatingPanel?
 
     private init() {}
 
