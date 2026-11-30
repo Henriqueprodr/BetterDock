@@ -43,17 +43,19 @@
 	<key>NSRemindersUsageDescription</key>
 	<string>Docky uses reminders access to show your open tasks in the reminders widget.</string>
 	<key>SUFeedURL</key>
-	<string>https://getdocky.com/releases/appcast.xml</string>
+	<string></string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
 	<key>SUPublicEDKey</key>
 	<string>LfZUqraK4HiOj/+9iztgnWzdQTrC1ccmJPp/Fy/aTPc=</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>Docky</string>
+			<string>Docky Local</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>docky</string>
+				<string>docky-local</string>
 			</array>
 		</dict>
 	</array>
@@ -68,7 +70,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.docky.theme</string>
+				<string>com.local.docky.theme</string>
 			</array>
 		</dict>
 	</array>
@@ -76,7 +78,7 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>com.docky.theme</string>
+			<string>com.local.docky.theme</string>
 			<key>UTTypeDescription</key>
 			<string>Docky Theme</string>
 			<key>UTTypeConformsTo</key>
@@ -93,7 +95,7 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>com.docky.widget</string>
+			<string>com.local.docky.widget</string>
 			<key>UTTypeDescription</key>
 			<string>Docky Widget Bundle</string>
 			<key>UTTypeConformsTo</key>

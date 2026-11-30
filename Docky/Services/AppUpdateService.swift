@@ -20,13 +20,21 @@ private final class AppUpdateFeedDelegate: NSObject, SPUUpdaterDelegate {
             return feedURL
         }
 
-        return fallbackFeedURLString
+        return fallbackFeedURLString.isEmpty ? nil : fallbackFeedURLString
     }
 }
 
 final class AppUpdateService: ObservableObject {
     static let shared = AppUpdateService()
-    static let feedURLString = "https://getdocky.com/releases/appcast.xml"
+    /// Empty on purpose: this fork must never pull upstream releases, which
+    /// are signed with upstream's EdDSA key and would replace the fork.
+    /// Set `SUFeedURL` in Info.plist to a feed you control to re-enable.
+    static let feedURLString = ""
+
+    static var isUpdatingEnabled: Bool {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String ?? ""
+        return !configured.isEmpty || !feedURLString.isEmpty
+    }
 
     @Published private(set) var canCheckForUpdates: Bool
     @Published var automaticallyChecksForUpdates: Bool {
@@ -63,7 +71,7 @@ final class AppUpdateService: ObservableObject {
         feedDelegate = AppUpdateFeedDelegate(fallbackFeedURLString: Self.feedURLString)
 
         updaterController = SPUStandardUpdaterController(
-            startingUpdater: true,
+            startingUpdater: Self.isUpdatingEnabled,
             updaterDelegate: feedDelegate,
             userDriverDelegate: nil
         )
@@ -104,11 +112,12 @@ final class AppUpdateService: ObservableObject {
     }
 
     func checkForUpdates() {
+        guard Self.isUpdatingEnabled else { return }
         updater.checkForUpdates()
     }
 
     func checkForUpdatesInBackground() {
-        guard automaticallyChecksForUpdates, canCheckForUpdates else { return }
+        guard Self.isUpdatingEnabled, automaticallyChecksForUpdates, canCheckForUpdates else { return }
         updater.checkForUpdatesInBackground()
     }
 }

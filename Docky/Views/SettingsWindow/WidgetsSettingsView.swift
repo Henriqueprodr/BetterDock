@@ -398,7 +398,7 @@ struct WidgetsSettingsView: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.treatsFilePackagesAsDirectories = false
-        panel.allowedContentTypes = [UTType(exportedAs: "com.docky.widget")]
+        panel.allowedContentTypes = [UTType(exportedAs: "com.local.docky.widget")]
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {

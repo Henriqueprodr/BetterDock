@@ -28,6 +28,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// its timers and run loop and make hover, magnification and autohide lag.
     private var appNapActivity: NSObjectProtocol?
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        LegacySettingsImporter.runIfNeeded()
+    }
+
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         // Not plain `.userInitiated`: that also disables idle system sleep,
         // which would keep the Mac awake for as long as Docky runs.
@@ -90,8 +94,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard !urls.isEmpty else { return }
 
-        let dockyURLs = urls.filter { $0.scheme == "docky" }
-        let themeURLs = urls.filter { $0.scheme != "docky" }
+        let dockyURLs = urls.filter { AppIdentity.isDockyURL($0) }
+        let themeURLs = urls.filter { !AppIdentity.isDockyURL($0) }
 
         for url in dockyURLs {
             handleDockyURL(url)

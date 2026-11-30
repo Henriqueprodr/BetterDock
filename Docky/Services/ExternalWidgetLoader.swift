@@ -134,14 +134,7 @@ final class ExternalWidgetLoader {
     }
 
     static func widgetsDirectoryURL() -> URL {
-        let appSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first ?? URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/Application Support")
-
-        return appSupport
-            .appendingPathComponent("Docky", isDirectory: true)
+        AppIdentity.supportDirectoryURL
             .appendingPathComponent("Widgets", isDirectory: true)
     }
 
