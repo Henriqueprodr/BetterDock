@@ -20,17 +20,23 @@ struct ModeSwitcherWidgetView: View {
     @Bindable private var store = ModeStore.shared
     @Bindable private var hub = NotificationHub.shared
     @Bindable private var activity = ActivityEngine.shared
+    // Neutral circles use the dock's own light/dark scheme (Color.primary);
+    // mode colors and the white Stay button stay fixed.
 
     var body: some View {
         GeometryReader { proxy in
             let height = min(proxy.size.height * 0.72, 46)
             let circle = height * 0.92
-            HStack(spacing: height * 0.16) {
+            let spacing = height * 0.16
+            let inset = height * 0.12
+            HStack(spacing: spacing) {
                 assistantButton(size: circle)
-                modeRow(height: height, circle: circle, available: proxy.size.width - circle - height * 0.3)
+                modeRow(height: height, circle: circle, spacing: spacing, available: proxy.size.width - inset * 2 - circle - spacing)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(.horizontal, height * 0.12)
+            // Centered: whatever doesn't fit a whole circle is split evenly
+            // on both sides instead of piling up before the divider.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .padding(.horizontal, inset)
         }
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: store.activeModeID)
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: store.pendingSwitch)
@@ -43,10 +49,10 @@ struct ModeSwitcherWidgetView: View {
             ModeCommandBar.shared.show()
         } label: {
             ZStack {
-                Circle().fill(.white.opacity(0.12))
+                Circle().fill(Color.primary.opacity(0.09))
                 Image(systemName: store.focusSession == nil ? "sparkles" : "timer")
                     .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(Color.primary.opacity(0.75))
                 if let session = store.focusSession {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Circle()
@@ -64,17 +70,22 @@ struct ModeSwitcherWidgetView: View {
     }
 
     @ViewBuilder
-    private func modeRow(height: CGFloat, circle: CGFloat, available: CGFloat) -> some View {
+    private func modeRow(height: CGFloat, circle: CGFloat, spacing: CGFloat, available: CGFloat) -> some View {
         let pending = store.pendingSwitch
         let modes = store.modes
         let active = store.activeMode
-        let capsuleWidth = active.map { estimatedCapsuleWidth(for: $0, height: height) } ?? 0
-        let pendingWidth = pending.map { estimatedPendingWidth(targetID: $0.targetID, height: height) } ?? 0
-        let room = max(0, available - capsuleWidth - pendingWidth)
-        let maxCircles = max(0, Int(room / (circle + height * 0.16)))
         let others = modes.filter { $0.id != store.activeModeID && $0.id != pending?.targetID }
+        // Every item after the first pays one spacing; the capsules come first.
+        let capsuleWidth = active.map { estimatedCapsuleWidth(for: $0, height: height) + spacing } ?? 0
+        let pendingWidth = pending.map { estimatedPendingWidth(targetID: $0.targetID, height: height) + spacing * 2 } ?? 0
+        let room = max(0, available - capsuleWidth - pendingWidth)
+        let step = circle + spacing
+        // All circles if they fit; otherwise leave room for the "…" button.
+        let maxCircles = CGFloat(others.count) * step <= room
+            ? others.count
+            : max(0, Int((room - step) / step))
 
-        HStack(spacing: height * 0.16) {
+        HStack(spacing: spacing) {
             if let active {
                 activeCapsule(active, height: height)
             }
@@ -102,6 +113,7 @@ struct ModeSwitcherWidgetView: View {
                 Text(mode.name)
                     .font(.system(size: height * 0.36, weight: .semibold))
                     .lineLimit(1)
+                    .fixedSize()
                 if let session = store.focusSession {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         Text("\(Int((session.remaining(at: context.date) / 60).rounded(.up)))m")
@@ -133,10 +145,10 @@ struct ModeSwitcherWidgetView: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 ZStack {
-                    Circle().fill(.white.opacity(0.12))
+                    Circle().fill(Color.primary.opacity(0.09))
                     Image(systemName: mode.resolvedSymbol)
                         .font(.system(size: size * 0.4, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.primary.opacity(0.55))
                 }
                 .frame(width: size, height: size)
                 if heldCount > 0 {
@@ -174,10 +186,10 @@ struct ModeSwitcherWidgetView: View {
             }
         } label: {
             ZStack {
-                Circle().fill(.white.opacity(0.12))
+                Circle().fill(Color.primary.opacity(0.09))
                 Image(systemName: "ellipsis")
                     .font(.system(size: size * 0.36, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(Color.primary.opacity(0.55))
             }
             .frame(width: size, height: size)
         }
@@ -196,6 +208,7 @@ struct ModeSwitcherWidgetView: View {
                 Text(target.name)
                     .font(.system(size: height * 0.36, weight: .semibold))
                     .lineLimit(1)
+                    .fixedSize()
                 Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
                     .font(.system(size: height * 0.34, weight: .medium).monospacedDigit())
                     .opacity(0.65)
@@ -206,7 +219,9 @@ struct ModeSwitcherWidgetView: View {
             .background {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.14))
+                        // A faded track in the mode's color keeps the white
+                        // text readable on light and dark docks alike.
+                        Capsule().fill((Color(hex: target.color) ?? .red).opacity(0.45))
                         Rectangle()
                             .fill(Color(hex: target.color) ?? .red)
                             .frame(width: proxy.size.width * progress)
@@ -242,15 +257,18 @@ struct ModeSwitcherWidgetView: View {
     private func estimatedCapsuleWidth(for mode: FocusMode, height: CGFloat) -> CGFloat {
         let font = NSFont.systemFont(ofSize: height * 0.36, weight: .semibold)
         let text = (mode.name as NSString).size(withAttributes: [.font: font]).width
-        let timer: CGFloat = store.focusSession == nil ? 0 : height * 0.9
-        return text + height * 0.38 * 2 + height * 0.56 + timer
+        let timer: CGFloat = store.focusSession == nil ? 0 : height * 0.18 + height * 0.9
+        // horizontal padding + symbol + symbol/text spacing + text (+ timer)
+        return height * 0.38 * 2 + height * 0.5 + height * 0.18 + ceil(text) + timer
     }
 
     private func estimatedPendingWidth(targetID: String, height: CGFloat) -> CGFloat {
         guard let target = store.mode(id: targetID) else { return 0 }
         let font = NSFont.systemFont(ofSize: height * 0.36, weight: .semibold)
         let text = (target.name as NSString).size(withAttributes: [.font: font]).width
-        return text + height * 2.6 + height * 1.8
+        let countdown = height * 0.38 * 2 + height * 0.5 + height * 0.18 * 2 + ceil(text) + height * 0.9
+        let stay = height * 0.5 * 2 + height * 0.9
+        return countdown + stay
     }
 }
 

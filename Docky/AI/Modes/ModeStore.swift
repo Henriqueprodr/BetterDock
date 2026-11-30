@@ -135,6 +135,11 @@ final class ModeStore {
         if !isEnabled, activeModeID != nil {
             // Modes were turned off while one was active: back to the everyday dock.
             activate(nil, source: .user)
+        } else if let active = activeMode,
+                  ProfileService.shared.activeProfileID.hasPrefix("mode:"),
+                  ProfileService.shared.activeProfileID != Self.managedProfileID(for: active.id) {
+            // Showing another mode's dock (saved by an older build): fix it.
+            applyDock(for: active)
         }
         ensureSwitcherOnBaseDock()
     }
@@ -429,16 +434,23 @@ final class ModeStore {
 
     private func applyDock(for mode: FocusMode?) {
         let profiles = ProfileService.shared
-        guard let mode else {
-            if let base = defaults.string(forKey: Keys.baseProfileID), profiles.profile(id: base) != nil {
+        let restoreBase = {
+            if let base = self.defaults.string(forKey: Keys.baseProfileID), profiles.profile(id: base) != nil {
                 profiles.setActiveProfile(id: base)
             }
+        }
+        guard let mode else {
+            restoreBase()
             return
         }
         if let profileID = mode.profileID, profiles.profile(id: profileID) != nil {
             profiles.setActiveProfile(id: profileID)
         } else if mode.apps?.dock?.isEmpty == false {
             refreshManagedProfile(for: mode, activate: true)
+        } else {
+            // No dock of its own (e.g. Break): the everyday dock, not
+            // whatever the previous mode left behind.
+            restoreBase()
         }
     }
 
