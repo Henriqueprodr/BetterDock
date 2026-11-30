@@ -132,15 +132,36 @@ final class OllamaAvailability {
     static let shared = OllamaAvailability()
     private var lastCheck: Date = .distantPast
     private var lastResult = false
+    /// Installed models, smallest first.
+    private(set) var installedModels: [String] = []
 
     func isAvailable(baseURL: URL) async -> Bool {
         if Date().timeIntervalSince(lastCheck) < 60 { return lastResult }
         lastCheck = Date()
         var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
         request.timeoutInterval = 0.6
-        let ok = (try? await URLSession.shared.data(for: request)).map { ($0.1 as? HTTPURLResponse)?.statusCode == 200 } ?? false
-        lastResult = ok
-        return ok
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else {
+            lastResult = false
+            return false
+        }
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let models = json["models"] as? [[String: Any]] {
+            installedModels = models
+                .sorted { (($0["size"] as? NSNumber)?.int64Value ?? .max) < (($1["size"] as? NSNumber)?.int64Value ?? .max) }
+                .compactMap { $0["name"] as? String }
+        }
+        lastResult = !installedModels.isEmpty
+        return lastResult
+    }
+
+    /// The configured model if it's installed (with or without a tag),
+    /// otherwise the smallest installed model: classification needs speed,
+    /// not size.
+    func resolve(_ configured: String) -> String {
+        if installedModels.contains(configured) { return configured }
+        if let tagged = installedModels.first(where: { $0.hasPrefix(configured + ":") }) { return tagged }
+        return installedModels.first ?? configured
     }
 }
 
@@ -192,13 +213,15 @@ struct OllamaClassifier: ActivityClassifying {
     private func chat(_ prompt: String, schema: [String: Any]) async -> [String: Any]? {
         var request = URLRequest(url: baseURL.appendingPathComponent("api/chat"))
         request.httpMethod = "POST"
-        request.timeoutInterval = 8
+        // Generous enough for a cold model load; later calls take well under a second.
+        request.timeoutInterval = 30
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let body: [String: Any] = [
-            "model": model,
+            "model": OllamaAvailability.shared.resolve(model),
             "stream": false,
             "format": schema,
-            "keep_alive": "10m",
+            // Unload soon after the last event so a large model doesn't sit in RAM.
+            "keep_alive": "3m",
             "options": ["temperature": 0],
             "messages": [["role": "user", "content": prompt]],
         ]

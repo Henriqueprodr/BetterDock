@@ -102,7 +102,13 @@ struct RuleClassifier: ActivityClassifying {
             return ActivityVerdict(modeID: active?.id, onTask: nil, confidence: 1, tier: tier, reason: "idle")
         }
 
-        let identifiers = Self.identifiers(for: activity)
+        // In a browser the site decides, not the browser: Dia can be a
+        // Writing app on docs.google.com and a distraction on youtube.com.
+        // A known host that no mode lists goes to a model.
+        var identifiers = Self.identifiers(for: activity)
+        if activity.host != nil {
+            identifiers.removeAll { !$0.hasPrefix("web:") }
+        }
         if let active {
             if identifiers.contains(where: { Self.matches($0, in: active.apps?.focus) }) {
                 return ActivityVerdict(modeID: active.id, onTask: true, confidence: 0.95, tier: tier, reason: "listed as a \(active.name) app")
