@@ -943,12 +943,31 @@ final class WorkspaceService: ObservableObject {
 
                 var updatedPreviews = self.appWindowPreviews
                 updatedPreviews[window.windowIdentifier] = preview
-                self.appWindowPreviews = updatedPreviews
                 self.appWindowPreviewMetadata[window.windowIdentifier] = PreviewMetadata(
                     capturedAt: Date(),
                     capturedTitle: window.windowTitle
                 )
+                self.evictOldestAppWindowPreviews(from: &updatedPreviews)
+                self.appWindowPreviews = updatedPreviews
             }
+        }
+    }
+
+    /// Upper bound on cached app-window thumbnails (~576 KB each). Users
+    /// with dozens of windows open would otherwise keep every one resident
+    /// until it closed. Evicted windows are re-captured on demand.
+    private let maxCachedAppWindowPreviews = 48
+
+    private func evictOldestAppWindowPreviews(from previews: inout [String: NSImage]) {
+        let overflow = previews.count - maxCachedAppWindowPreviews
+        guard overflow > 0 else { return }
+        let oldest = previews.keys
+            .sorted { (appWindowPreviewMetadata[$0]?.capturedAt ?? .distantPast) < (appWindowPreviewMetadata[$1]?.capturedAt ?? .distantPast) }
+            .prefix(overflow)
+        for identifier in oldest {
+            previews.removeValue(forKey: identifier)
+            appWindowPreviewMetadata.removeValue(forKey: identifier)
+            attemptedAppWindowPreviewIDs.remove(identifier)
         }
     }
 
@@ -965,7 +984,9 @@ final class WorkspaceService: ObservableObject {
                .null,
                [.optionIncludingWindow],
                cgWindowID,
-               [.boundsIgnoreFraming, .bestResolution]
+               // Nominal (1x) is plenty for a 480x300 thumbnail and is a
+               // quarter of the transient bitmap of a Retina capture.
+               [.boundsIgnoreFraming, .nominalResolution]
            ),
            isCaptureShapeReasonable(cgImage, expectedFrame: window.frame) {
             return makeThumbnail(from: cgImage, maxSize: CGSize(width: 480, height: 300))
@@ -996,7 +1017,7 @@ final class WorkspaceService: ObservableObject {
                 .null,
                 [.optionIncludingWindow],
                 shareableWindow.windowID,
-                [.boundsIgnoreFraming, .bestResolution]
+                [.boundsIgnoreFraming, .nominalResolution]
             ),
                isCaptureShapeReasonable(cgImage, expectedFrame: window.frame) {
                 return makeThumbnail(from: cgImage, maxSize: CGSize(width: 480, height: 300))
@@ -1075,7 +1096,7 @@ final class WorkspaceService: ObservableObject {
                 .null,
                 [.optionIncludingWindow],
                 shareableWindow.windowID,
-                [.boundsIgnoreFraming, .bestResolution]
+                [.boundsIgnoreFraming, .nominalResolution]
             ),
                isCaptureShapeReasonable(cgImage, expectedFrame: window.frame) {
                 return makeThumbnail(from: cgImage, maxSize: CGSize(width: 320, height: 200))
@@ -1297,18 +1318,31 @@ final class WorkspaceService: ObservableObject {
             height: max(1, floor(sourceSize.height * scale))
         )
 
-        let sourceImage = NSImage(cgImage: cgImage, size: sourceSize)
-        let thumbnail = NSImage(size: thumbnailSize)
-        thumbnail.lockFocus()
-        defer { thumbnail.unlockFocus() }
+        // Draw into a bitmap of exactly `thumbnailSize` pixels. `lockFocus`
+        // used to allocate a backing at the screen's scale (2x on Retina),
+        // so every cached thumbnail held four times the pixels it needed.
+        // Previews render at 180 pt, i.e. 360 px on Retina, so 480 px wide
+        // stays sharp.
+        let pixelWidth = Int(thumbnailSize.width)
+        let pixelHeight = Int(thumbnailSize.height)
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil,
+                  width: pixelWidth,
+                  height: pixelHeight,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+              )
+        else {
+            return nil
+        }
+        context.interpolationQuality = .high
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
+        guard let scaled = context.makeImage() else { return nil }
 
-        NSGraphicsContext.current?.imageInterpolation = .high
-        sourceImage.draw(
-            in: NSRect(origin: .zero, size: thumbnailSize),
-            from: NSRect(origin: .zero, size: sourceSize),
-            operation: .copy,
-            fraction: 1
-        )
+        let thumbnail = NSImage(cgImage: scaled, size: thumbnailSize)
         thumbnail.isTemplate = false
         return thumbnail
     }
@@ -1335,7 +1369,10 @@ private final class ShareableContentCache {
 private final class LiveWindowPreviewSession: NSObject, SCStreamOutput {
     private let stream: SCStream
     private let outputQueue = DispatchQueue(label: "Docky.LiveWindowPreview", qos: .userInteractive)
-    private let ciContext = CIContext(options: nil)
+    /// One context for every session: each CIContext owns its own GPU
+    /// resources and caches, and sessions start every time the switcher opens.
+    private static let sharedCIContext = CIContext(options: [.cacheIntermediates: false])
+    private var ciContext: CIContext { Self.sharedCIContext }
     private let onFrame: @MainActor (NSImage?) -> Void
     private var isStopped = false
 
@@ -1402,8 +1439,8 @@ private final class LiveWindowPreviewSession: NSObject, SCStreamOutput {
         let image = NSImage(cgImage: cgImage, size: CGSize(width: cgImage.width, height: cgImage.height))
         image.isTemplate = false
 
-        Task { @MainActor in
-            self.onFrame(image)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.onFrame(image) }
         }
     }
 }

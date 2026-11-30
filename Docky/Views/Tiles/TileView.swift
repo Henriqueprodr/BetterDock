@@ -414,7 +414,7 @@ struct TileView: View {
             let opacity = preferences.effectiveTileHoverBackgroundOpacity
             ZStack {
                 if let url = preferences.effectiveTileHoverBackgroundImageURL,
-                   let image = NSImage(contentsOf: url) {
+                   let image = ThemeAssetCache.shared.image(at: url) {
                     Image(nsImage: image)
                         .resizable()
                         .scaledToFill()
@@ -458,7 +458,7 @@ struct TileView: View {
             let opacity = preferences.effectiveTileActiveBackgroundOpacity
             ZStack {
                 if let url = preferences.effectiveTileActiveBackgroundImageURL,
-                   let image = NSImage(contentsOf: url) {
+                   let image = ThemeAssetCache.shared.image(at: url) {
                     Image(nsImage: image)
                         .resizable()
                         .scaledToFill()
@@ -911,7 +911,7 @@ struct TileView: View {
             return nil
         }
 
-        return NSImage(contentsOf: url)
+        return ThemeAssetCache.shared.image(at: url)
     }
 
     private var contentPadding: CGFloat {

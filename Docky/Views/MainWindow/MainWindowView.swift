@@ -239,7 +239,7 @@ struct MainWindowView: View {
             return nil
         }
 
-        return NSImage(contentsOf: backgroundImageURL)
+        return ThemeAssetCache.shared.image(at: backgroundImageURL)
     }
 }
 

@@ -9,6 +9,7 @@
 //
 
 import AppKit
+import ImageIO
 import UniformTypeIdentifiers
 
 final class IconCacheService {
@@ -17,6 +18,9 @@ final class IconCacheService {
     private let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.countLimit = 256
+        // Decoded bitmaps (theme/override icons, file thumbnails) carry their
+        // byte size as cost; lazy LaunchServices icons cost nothing here.
+        cache.totalCostLimit = 48 * 1024 * 1024
         return cache
     }()
 
@@ -152,11 +156,41 @@ final class IconCacheService {
     func image(forImageFileURL url: URL) -> NSImage? {
         let key = "image:\(url.path)" as NSString
         if let cached = cache.object(forKey: key) { return cached }
-        guard let image = NSImage(contentsOf: url) else {
+        guard let (image, cost) = Self.decodeDownsampled(url, maxPixelSize: Self.tileThumbnailPixelExtent) else {
             return nil
         }
-        cache.setObject(image, forKey: key)
+        cache.setObject(image, forKey: key, cost: cost)
         return image
+    }
+
+    /// Decodes an image file no larger than `maxPixelSize` on its long edge.
+    /// Theme packs ship 1024 px app icons (about 80 of them for Snow
+    /// Leopard); keeping each fully decoded cost ~4 MB apiece for icons
+    /// that are never drawn above ~384 px. The point size stays the
+    /// original so layout code reading `image.size` is unaffected.
+    private static func decodeDownsampled(_ url: URL, maxPixelSize: Int) -> (NSImage, Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) == 1,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0
+        else {
+            // Vector or multi-resolution files (PDF, ICNS, TIFF stacks).
+            guard let image = NSImage(contentsOf: url) else { return nil }
+            return (image, 0)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: min(maxPixelSize, max(width, height)),
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        let image = NSImage(cgImage: cgImage, size: CGSize(width: width, height: height))
+        return (image, cgImage.bytesPerRow * cgImage.height)
     }
 
     /// Thumbnail extent in pixels for the folder popover grid, whose tiles

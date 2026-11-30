@@ -138,6 +138,7 @@ final class MediaPlaybackService: ObservableObject {
 
     @Published private(set) var statesByBundleIdentifier: [String: MediaPlaybackState] = [:]
     @Published private(set) var lyricsByTrackKey: [String: LyricsLoadState] = [:]
+    private static let maxCachedLyrics = 20
 
     private let mediaRemote = MediaRemoteBridge.shared
 
@@ -154,8 +155,54 @@ final class MediaPlaybackService: ObservableObject {
         }
     }
 
+    private var usageCancellables = Set<AnyCancellable>()
+
+    /// The MediaRemote adapter is a long-lived `perl` child process. Only
+    /// run it while something can show Now Playing: a placed Now Playing or
+    /// Smart Stack widget, an app tile showing its player, or the dock
+    /// editor (whose palette offers Now Playing for apps that are playing).
     private func activate() {
-        mediaRemote.start()
+        observeChanges { [weak self] in
+            let preferences = DockyPreferences.shared
+            _ = preferences.pinnedItems
+            _ = preferences.trailingItems
+            _ = preferences.appWidgetDisplays
+            _ = preferences.widgetPlacements
+            self?.updateHelperForUsage()
+        }
+        .store(in: &usageCancellables)
+
+        DockEditModeService.shared.$isActive
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateHelperForUsage() }
+            .store(in: &usageCancellables)
+    }
+
+    private func updateHelperForUsage() {
+        if Self.isNowPlayingInUse || DockEditModeService.shared.isActive {
+            mediaRemote.start()
+        } else if !DockEditModeService.shared.isActive {
+            mediaRemote.stopIfRunning()
+        }
+    }
+
+    static func stopHelperForTermination() {
+        MediaRemoteBridge.shared.stopIfRunning()
+    }
+
+    static var isNowPlayingInUse: Bool {
+        let preferences = DockyPreferences.shared
+        let pinnedUsesMedia = preferences.pinnedItems.contains { item in
+            item.kind == .smartStack || (item.kind == .widget && item.widgetKind == .nowPlaying)
+        }
+        let trailingUsesMedia = preferences.trailingItems.contains { item in
+            item.kind == .smartStack || (item.kind == .widget && item.widgetKind == .nowPlaying)
+        }
+        return pinnedUsesMedia
+            || trailingUsesMedia
+            || preferences.appWidgetDisplays.contains { $0.kind == .nowPlaying }
+            || preferences.widgetPlacements.contains { $0.kind == .nowPlaying }
     }
 
     func supportsWidget(bundleIdentifier: String) -> Bool {
@@ -283,6 +330,10 @@ final class MediaPlaybackService: ObservableObject {
             return
         }
 
+        // Bounded: one entry per track ever played used to stay forever.
+        if lyricsByTrackKey.count >= Self.maxCachedLyrics {
+            lyricsByTrackKey = lyricsByTrackKey.filter { $0.key == currentTrackKey(for: bundleIdentifier) }
+        }
         lyricsByTrackKey[key] = .loading
 
         let title = state.title
@@ -573,6 +624,10 @@ private final class MediaRemoteBridge {
         helper.startIfNeeded()
     }
 
+    func stopIfRunning() {
+        helper.stopIfRunning()
+    }
+
     func refresh() {
         helper.startIfNeeded()
     }
@@ -726,8 +781,45 @@ private final class MediaRemoteBridge {
     }
 }
 
+enum MediaRemoteHelperReaper {
+    /// Kills adapter processes left behind by a Docky that crashed or was
+    /// force-quit: the `perl` child isn't tied to its parent's lifetime, so
+    /// each unclean exit used to leave one running forever (reparented to
+    /// launchd). Runs once at launch, off the main thread.
+    static func reapOrphansInBackground() {
+        DispatchQueue.global(qos: .utility).async {
+            let ps = Process()
+            ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+            ps.arguments = ["-axo", "pid=,ppid=,command="]
+            let pipe = Pipe()
+            ps.standardOutput = pipe
+            ps.standardError = FileHandle.nullDevice
+            guard (try? ps.run()) != nil else { return }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            ps.waitUntilExit()
+            guard let output = String(data: data, encoding: .utf8) else { return }
+
+            for line in output.split(separator: "\n") {
+                let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+                guard fields.count == 3,
+                      let pid = pid_t(fields[0]),
+                      let ppid = pid_t(fields[1]),
+                      ppid == 1,
+                      fields[2].contains("mediaremote-adapter.pl"),
+                      fields[2].hasSuffix(" stream")
+                else { continue }
+                kill(pid, SIGTERM)
+            }
+        }
+    }
+}
+
 private final class MediaRemoteHelperProcess {
     private static let logger = Logger(subsystem: "gt.quintero.Docky", category: "MediaRemoteHelper")
+
+    deinit {
+        if let process, process.isRunning { process.terminate() }
+    }
 
     var onSnapshot: ((MediaRemoteSnapshot?) -> Void)?
 
@@ -757,7 +849,9 @@ private final class MediaRemoteHelperProcess {
         process.executableURL = URL(fileURLWithPath: launch.executablePath)
         process.arguments = launch.arguments
         process.standardOutput = outputPipe
-        process.standardError = Pipe()
+        // Nothing reads the helper's stderr; a Pipe() nobody drains can fill
+        // and block the helper. Discard it instead.
+        process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] _ in
             Self.logger.debug("Helper terminated")
             DispatchQueue.main.async {
@@ -775,6 +869,11 @@ private final class MediaRemoteHelperProcess {
             Self.logger.error("Helper process failed to launch: \(error.localizedDescription, privacy: .public)")
             stop()
         }
+    }
+
+    func stopIfRunning() {
+        guard process != nil else { return }
+        stop()
     }
 
     private func stop() {

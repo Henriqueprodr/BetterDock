@@ -17,6 +17,7 @@
 //
 
 import AppKit
+import ImageIO
 import Combine
 import Foundation
 import UniformTypeIdentifiers
@@ -41,7 +42,7 @@ final class PhotoFrameService: ObservableObject {
     /// Upper bound on decoded frames kept in memory. Slideshows are
     /// usually a handful of photos; the cap keeps a pathological
     /// hundreds-of-photos selection from pinning every decode in memory.
-    private let maxCachedImages = 16
+    private let maxCachedImages = 3
 
     private let preferences = DockyPreferences.shared
     private var urls: [URL] = []
@@ -180,9 +181,8 @@ final class PhotoFrameService: ObservableObject {
 
         let url = urls[index]
         Task { [weak self] in
-            let data = await Self.readData(at: url)
+            let image = await Self.decodeImage(at: url)
             guard let self, self.currentIndex == index else { return }
-            let image = data.flatMap(NSImage.init(data:))
             if let image { self.store(image, at: index) }
             self.currentImage = image
         }
@@ -192,8 +192,7 @@ final class PhotoFrameService: ObservableObject {
         guard urls.indices.contains(index), imageCache[index] == nil else { return }
         let url = urls[index]
         Task { [weak self] in
-            let data = await Self.readData(at: url)
-            guard let self, let image = data.flatMap(NSImage.init(data:)) else { return }
+            guard let image = await Self.decodeImage(at: url), let self else { return }
             self.store(image, at: index)
         }
     }
@@ -207,9 +206,26 @@ final class PhotoFrameService: ObservableObject {
         imageCache[index] = image
     }
 
-    private static func readData(at url: URL) async -> Data? {
-        await Task.detached(priority: .utility) {
-            try? Data(contentsOf: url)
+    /// Widget frames are at most a few hundred points across, so photos are
+    /// decoded straight to 1024 px instead of full resolution (a 48 MP
+    /// photo is ~190 MB once drawn).
+    private static let maxPixelSize = 1024
+
+    private static func decodeImage(at url: URL) async -> NSImage? {
+        await Task.detached(priority: .utility) { () -> NSImage? in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+                return nil
+            }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+            ]
+            guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+                return nil
+            }
+            return NSImage(cgImage: cgImage, size: CGSize(width: cgImage.width, height: cgImage.height))
         }.value
     }
 

@@ -102,7 +102,7 @@ struct DividerTileView: View {
 
         Group {
             if let resolvedImage = preferences.resolvedDividerImage(forPositionClass: positionClass),
-               let nsImage = NSImage(contentsOf: resolvedImage.url) {
+               let nsImage = ThemeAssetCache.shared.image(at: resolvedImage.url) {
                 customImageDivider(nsImage: nsImage, mirrored: resolvedImage.mirrored)
             } else if position.isVertical {
                 Rectangle()

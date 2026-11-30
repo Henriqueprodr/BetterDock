@@ -30,6 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LegacySettingsImporter.runIfNeeded()
+        MediaRemoteHelperReaper.reapOrphansInBackground()
     }
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
@@ -326,6 +327,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillTerminate(_ aNotification: Notification) {
+        MediaPlaybackService.stopHelperForTermination()
         if SystemDockVisibilityService.shared.hasSnapshot {
             SystemDockVisibilityService.shared.restore()
         }
