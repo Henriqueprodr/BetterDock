@@ -193,8 +193,14 @@ func SLPSPostEventRecordTo(
 // symbol is not exported in the SDK.
 
 private typealias CoreDockSendNotificationType = @convention(c) (CFString, Int32) -> Void
+private typealias CoreDockSetOrientationAndPinningType = @convention(c) (Int32, Int32) -> Void
+private typealias CoreDockSetTileSizeType = @convention(c) (Float) -> Void
+private typealias CoreDockSetAutoHideEnabledType = @convention(c) (UInt8) -> Void
 private var hiServicesHandle: UnsafeMutableRawPointer?
 private var coreDockSendNotificationPtr: CoreDockSendNotificationType?
+private var coreDockSetOrientationAndPinningPtr: CoreDockSetOrientationAndPinningType?
+private var coreDockSetTileSizePtr: CoreDockSetTileSizeType?
+private var coreDockSetAutoHideEnabledPtr: CoreDockSetAutoHideEnabledType?
 
 private func loadHIServicesFunctions() {
     guard hiServicesHandle == nil else { return }
@@ -206,6 +212,58 @@ private func loadHIServicesFunctions() {
     if let symbol = dlsym(handle, "CoreDockSendNotification") {
         coreDockSendNotificationPtr = unsafeBitCast(symbol, to: CoreDockSendNotificationType.self)
     }
+    if let symbol = dlsym(handle, "CoreDockSetOrientationAndPinning") {
+        coreDockSetOrientationAndPinningPtr = unsafeBitCast(symbol, to: CoreDockSetOrientationAndPinningType.self)
+    }
+    if let symbol = dlsym(handle, "CoreDockSetTileSize") {
+        coreDockSetTileSizePtr = unsafeBitCast(symbol, to: CoreDockSetTileSizeType.self)
+    }
+    if let symbol = dlsym(handle, "CoreDockSetAutoHideEnabled") {
+        coreDockSetAutoHideEnabledPtr = unsafeBitCast(symbol, to: CoreDockSetAutoHideEnabledType.self)
+    }
+}
+
+// MARK: - Live Dock configuration (HIServices)
+//
+// These ask the running Dock to change its edge, tile size and autohide
+// immediately, the same calls System Settings makes, so Docky can adjust
+// the system Dock without `killall Dock` (which flashes the Dock and every
+// minimized window). Each returns false when the symbol isn't available so
+// callers can fall back to writing prefs and restarting the Dock.
+
+enum CoreDockOrientation: Int32 {
+    case top = 1
+    case bottom = 2
+    case left = 3
+    case right = 4
+}
+
+/// Pinning keeps its current value.
+private let coreDockPinningIgnore: Int32 = 0
+
+@discardableResult
+func CoreDockSetOrientation(_ orientation: CoreDockOrientation) -> Bool {
+    loadHIServicesFunctions()
+    guard let fn = coreDockSetOrientationAndPinningPtr else { return false }
+    fn(orientation.rawValue, coreDockPinningIgnore)
+    return true
+}
+
+/// `fraction` is 0...1, mapping to the Dock's 16...128 pt tile size range.
+@discardableResult
+func CoreDockSetTileSizeFraction(_ fraction: Float) -> Bool {
+    loadHIServicesFunctions()
+    guard let fn = coreDockSetTileSizePtr else { return false }
+    fn(min(max(fraction, 0), 1))
+    return true
+}
+
+@discardableResult
+func CoreDockSetAutoHide(_ enabled: Bool) -> Bool {
+    loadHIServicesFunctions()
+    guard let fn = coreDockSetAutoHideEnabledPtr else { return false }
+    fn(enabled ? 1 : 0)
+    return true
 }
 
 func CoreDockSendNotification(_ message: String) {

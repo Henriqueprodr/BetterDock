@@ -4216,8 +4216,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
 
     func applySystemDockVisibilityPreference() {
         if hidesSystemDock {
-            SystemDockVisibilityService.shared.hide()
-            syncSystemDockPositionIfNeeded()
+            SystemDockVisibilityService.shared.hide(awayFrom: resolvedDockyEdge)
         } else {
             SystemDockVisibilityService.shared.restore()
         }
@@ -4483,22 +4482,15 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         hasSeenDockEditorHint = DefaultValues.hasSeenDockEditorHint
     }
 
+    /// The hidden system Dock lives on the edge opposite Docky so a leak
+    /// (fullscreen Spaces, Mission Control) never lands on top of it.
     private func syncSystemDockPositionIfNeeded() {
         guard hidesSystemDock else { return }
+        SystemDockVisibilityService.shared.updateSuppressionEdge(awayFrom: resolvedDockyEdge)
+    }
 
-        let orientation: DockSettingsService.Orientation
-        switch windowPosition {
-        case .system:
-            return
-        case .left:
-            orientation = .left
-        case .right:
-            orientation = .right
-        case .bottom:
-            orientation = .bottom
-        }
-
-        SystemDockVisibilityService.shared.setOrientation(orientation)
+    private var resolvedDockyEdge: ResolvedDockWindowPosition {
+        windowPosition.resolved(systemOrientation: DockSettingsService.shared.orientation)
     }
 
     private func syncOpenAtLoginPreferenceFromSystem() {

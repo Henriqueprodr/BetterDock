@@ -11,7 +11,11 @@ private let managedKeys = [
     "autohide-delay",
     "autohide-time-modifier",
     "no-bouncing",
-    "launchanim"
+    "launchanim",
+    "tilesize",
+    "largesize",
+    "magnification",
+    "show-recents"
 ]
 
 private struct WatchdogState {

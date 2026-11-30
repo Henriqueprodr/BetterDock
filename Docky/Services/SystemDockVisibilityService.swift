@@ -8,6 +8,14 @@
 //  overwrite so they can be restored when the preference is turned off or
 //  when Docky quits.
 //
+//  The Dock ignores `autohide-delay` on fullscreen Spaces, in Mission
+//  Control and in App Exposé, and nothing short of disabling SIP stops it
+//  drawing there. So besides hiding it, the system Dock is also shrunk to
+//  its minimum tile size with magnification off, and moved to an edge
+//  Docky doesn't use. When it does leak it's a 16 pt strip out of the way
+//  instead of a full-size Dock on top of Docky. Values that drift (another
+//  tool or System Settings rewriting them) are re-asserted.
+//
 
 import AppKit
 import Darwin
@@ -29,20 +37,41 @@ final class SystemDockVisibilityService {
         "autohide-delay",
         "autohide-time-modifier",
         "no-bouncing",
-        "launchanim"
+        "launchanim",
+        "tilesize",
+        "largesize",
+        "magnification",
+        "show-recents"
     ]
 
+    /// `autohide-time-modifier` stays 0: it scales the hide animation as
+    /// well as the reveal, so a large value would leave a leaked Dock
+    /// crawling back out for minutes.
     private static let hiddenValues: [String: CFPropertyList] = [
         "autohide": true as CFBoolean,
         "autohide-delay": 1000.0 as CFNumber,
         "autohide-time-modifier": 0.0 as CFNumber,
         "no-bouncing": true as CFBoolean,
-        "launchanim": false as CFBoolean
+        "launchanim": false as CFBoolean,
+        "tilesize": 16.0 as CFNumber,
+        "largesize": 16.0 as CFNumber,
+        "magnification": false as CFBoolean,
+        "show-recents": false as CFBoolean
     ]
+
+    private static let dockPrefChangedNotification = Notification.Name("com.apple.dock.prefchanged")
+    /// Restarting the Dock flashes every minimized window, so drift that
+    /// needs a restart is fixed at most this often.
+    private static let minimumRestartInterval: TimeInterval = 30
 
     private let defaults = UserDefaults.standard
     private let sessionID = UUID().uuidString.lowercased()
     private var isWatchdogLaunchPendingOrRunning = false
+    private var isSuppressing = false
+    private var suppressionOrientation: String?
+    private var driftObserver: NSObjectProtocol?
+    private var driftWorkItem: DispatchWorkItem?
+    private var lastRestartDate: Date?
 
     private init() {}
 
@@ -70,22 +99,122 @@ final class SystemDockVisibilityService {
         restore(using: snapshot)
     }
 
-    func hide() {
-        let snapshot = defaults.dictionary(forKey: Self.snapshotKey) ?? captureSnapshot()
+    /// Hides and shrinks the system Dock, moving it to the edge opposite
+    /// `dockyEdge`. One Dock restart; later edge changes apply live.
+    func hide(awayFrom dockyEdge: ResolvedDockWindowPosition?) {
+        let snapshot = resolvedSnapshot()
         writeActiveState(snapshot: snapshot)
         startWatchdogIfNeeded()
+        suppressionOrientation = dockyEdge.map(Self.systemDockOrientation(awayFrom:))
         applyHiddenValues()
+        isSuppressing = true
         restartDock()
+        startDriftMonitoring()
     }
 
-    func setOrientation(_ orientation: DockSettingsService.Orientation) {
-        CFPreferencesSetAppValue("orientation" as CFString, orientation.rawValue as CFString, Self.dockDomain)
+    /// Moves the hidden system Dock when Docky changes edge. Uses the live
+    /// CoreDock call, so the Dock isn't restarted.
+    func updateSuppressionEdge(awayFrom dockyEdge: ResolvedDockWindowPosition) {
+        guard isSuppressing else { return }
+        let orientation = Self.systemDockOrientation(awayFrom: dockyEdge)
+        guard orientation != suppressionOrientation else { return }
+        suppressionOrientation = orientation
+        CFPreferencesSetAppValue("orientation" as CFString, orientation as CFString, Self.dockDomain)
         CFPreferencesAppSynchronize(Self.dockDomain)
+        if let live = CoreDockOrientation(systemDockOrientation: orientation), CoreDockSetOrientation(live) {
+            return
+        }
         restartDock()
     }
 
     func restore() {
+        stopDriftMonitoring()
+        isSuppressing = false
         restore(using: defaults.dictionary(forKey: Self.snapshotKey))
+    }
+
+    /// System Dock edge that keeps a leaked Dock away from Docky.
+    static func systemDockOrientation(awayFrom dockyEdge: ResolvedDockWindowPosition) -> String {
+        switch dockyEdge {
+        case .bottom, .top, .right: return "left"
+        case .left: return "right"
+        }
+    }
+
+    // MARK: Drift
+
+    private func startDriftMonitoring() {
+        guard driftObserver == nil else { return }
+        driftObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Self.dockPrefChangedNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.scheduleDriftCheck()
+        }
+    }
+
+    private func stopDriftMonitoring() {
+        driftWorkItem?.cancel()
+        driftWorkItem = nil
+        if let driftObserver {
+            DistributedNotificationCenter.default().removeObserver(driftObserver)
+        }
+        driftObserver = nil
+    }
+
+    private func scheduleDriftCheck() {
+        driftWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in self?.reassertIfDrifted() }
+        driftWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: workItem)
+    }
+
+    private func reassertIfDrifted() {
+        guard isSuppressing else { return }
+        CFPreferencesAppSynchronize(Self.dockDomain)
+        let drifted = desiredValues().filter { key, value in
+            guard let current = CFPreferencesCopyAppValue(key as CFString, Self.dockDomain) else { return true }
+            return !CFEqual(current, value)
+        }
+        guard !drifted.isEmpty else { return }
+
+        for (key, value) in drifted {
+            CFPreferencesSetAppValue(key as CFString, value, Self.dockDomain)
+        }
+        CFPreferencesAppSynchronize(Self.dockDomain)
+
+        // Edge, size and autohide can be pushed to the running Dock live;
+        // anything else (delay, animation) only takes effect after a restart.
+        var needsRestart = false
+        for key in drifted.keys {
+            switch key {
+            case "orientation":
+                if let raw = suppressionOrientation,
+                   let live = CoreDockOrientation(systemDockOrientation: raw),
+                   CoreDockSetOrientation(live) { continue }
+                needsRestart = true
+            case "tilesize", "largesize":
+                if CoreDockSetTileSizeFraction(0) { continue }
+                needsRestart = true
+            case "autohide":
+                if CoreDockSetAutoHide(true) { continue }
+                needsRestart = true
+            case "magnification", "show-recents", "no-bouncing", "launchanim":
+                // Cosmetic for a hidden Dock; picked up on the next restart.
+                continue
+            default:
+                needsRestart = true
+            }
+        }
+
+        if needsRestart {
+            if let last = lastRestartDate, Date().timeIntervalSince(last) < Self.minimumRestartInterval {
+                scheduleDriftCheck()
+                return
+            }
+            restartDock()
+        }
     }
 
     private func restore(using snapshot: [String: Any]?) {
@@ -101,23 +230,34 @@ final class SystemDockVisibilityService {
         clearActiveState()
     }
 
-    @discardableResult
-    private func captureSnapshot() -> [String: Any] {
-        var snapshot: [String: Any] = [:]
-        for key in Self.managedKeys {
-            if let value = CFPreferencesCopyAppValue(key as CFString, Self.dockDomain) {
-                snapshot[key] = value
-            } else {
-                snapshot[key] = Self.snapshotNullMarker
-            }
+    /// The stored snapshot, completed with the current value of any managed
+    /// key it lacks. A snapshot written before a key became managed doesn't
+    /// have it, and Docky has never touched that key, so its current value
+    /// is still the user's own. Without this, restoring would delete it.
+    private func resolvedSnapshot() -> [String: Any] {
+        var snapshot = defaults.dictionary(forKey: Self.snapshotKey) ?? [:]
+        var changed = snapshot.isEmpty
+        for key in Self.managedKeys where snapshot[key] == nil {
+            snapshot[key] = CFPreferencesCopyAppValue(key as CFString, Self.dockDomain) ?? Self.snapshotNullMarker as CFString
+            changed = true
         }
-        defaults.set(snapshot, forKey: Self.snapshotKey)
-        defaults.synchronize()
+        if changed {
+            defaults.set(snapshot, forKey: Self.snapshotKey)
+            defaults.synchronize()
+        }
         return snapshot
     }
 
+    private func desiredValues() -> [String: CFPropertyList] {
+        var values = Self.hiddenValues
+        if let suppressionOrientation {
+            values["orientation"] = suppressionOrientation as CFString
+        }
+        return values
+    }
+
     private func applyHiddenValues() {
-        for (key, value) in Self.hiddenValues {
+        for (key, value) in desiredValues() {
             CFPreferencesSetAppValue(key as CFString, value, Self.dockDomain)
         }
         CFPreferencesAppSynchronize(Self.dockDomain)
@@ -138,6 +278,7 @@ final class SystemDockVisibilityService {
     }
 
     private func restartDock() {
+        lastRestartDate = Date()
         NSRunningApplication
             .runningApplications(withBundleIdentifier: "com.apple.dock")
             .forEach { $0.forceTerminate() }
@@ -367,5 +508,16 @@ final class SystemDockVisibilityService {
         }
 
         return nil
+    }
+}
+
+extension CoreDockOrientation {
+    init?(systemDockOrientation raw: String) {
+        switch raw {
+        case "bottom": self = .bottom
+        case "left": self = .left
+        case "right": self = .right
+        default: return nil
+        }
     }
 }

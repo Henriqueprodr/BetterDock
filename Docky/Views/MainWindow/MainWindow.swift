@@ -1047,10 +1047,12 @@ final class MainWindow: NSPanel {
 
     private func applyFrame(_ frame: CGRect, animated: Bool, duration: TimeInterval?) {
         let shouldAnimate = animated && hasResolvedInitialFrame
+        let targetAlpha = targetAlpha(forFrame: frame)
 
         guard shouldAnimate else {
             setFrame(frame, display: true, animate: false)
             revealAfterInitialFrameIfNeeded()
+            if hasResolvedInitialFrame { alphaValue = targetAlpha }
             return
         }
 
@@ -1058,13 +1060,28 @@ final class MainWindow: NSPanel {
             context.duration = duration ?? autohideAnimationDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             animator().setFrame(frame, display: true)
+            if alphaValue != targetAlpha {
+                animator().alphaValue = targetAlpha
+            }
         }
+    }
+
+    /// A hidden panel parks just past its screen's edge. When another
+    /// display is arranged on that side, the parked panel would show up on
+    /// it (#47), so it fades out as it slides away instead.
+    private func targetAlpha(forFrame frame: CGRect) -> CGFloat {
+        guard visibilityState == .hidden else { return 1 }
+        let home = targetScreen()?.frame
+        let landsOnOtherDisplay = NSScreen.screens.contains { screen in
+            screen.frame != home && screen.frame.intersects(frame)
+        }
+        return landsOnOtherDisplay ? 0 : 1
     }
 
     private func revealAfterInitialFrameIfNeeded() {
         guard !hasResolvedInitialFrame else { return }
         hasResolvedInitialFrame = true
-        alphaValue = 1
+        alphaValue = targetAlpha(forFrame: frame)
     }
 
     private var autohideAnimationDuration: TimeInterval {
