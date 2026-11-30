@@ -16,12 +16,15 @@ struct ModesSettingsView: View {
     @State private var selectedID: String?
     @State private var draft: FocusMode?
     @State private var errorMessage: String?
+    @ObservedObject private var permissions = PermissionsService.shared
+    @State private var browserAutomation: [String: PermissionStatus] = [:]
 
     var body: some View {
         Form {
             Section("Modes") {
                 Toggle("Use modes", isOn: Binding(get: { store.isEnabled }, set: { store.isEnabled = $0 }))
-                Text("Modes change which apps the dock shows, what counts as on-task, and what happens to notifications. Add the Modes widget to your dock (or apply the AI-Native template) to switch with one click. Your agent can edit modes too: see Automation.")
+                Toggle("Shortcuts: ⌃⌥1–9 switch mode, ⌃⌥0 leaves", isOn: Binding(get: { ModeHotKeyService.shared.isEnabled }, set: { ModeHotKeyService.shared.isEnabled = $0 }))
+                Text("Modes change which apps the dock shows, what counts as on-task, and what happens to notifications. Switch from the Modes widget at the left of the dock, the divider's right-click menu, or the shortcuts. Writing, Building and Studying also switch on by themselves after two minutes of matching work. Your agent can edit modes too: see Automation.")
                     .font(.callout).foregroundStyle(.secondary)
 
                 ForEach(store.modes) { mode in
@@ -84,6 +87,28 @@ struct ModesSettingsView: View {
                 }
             }
 
+            Section("Permissions") {
+                permissionRow(
+                    "Accessibility",
+                    detail: "Reads the focused window's title to tell a draft from a feed",
+                    granted: permissions.status(for: .accessibility) == .granted
+                ) { permissions.openSystemSettings(for: .accessibility) }
+                permissionRow(
+                    "Full Disk Access",
+                    detail: "Reads Notification Center so modes can hold and tag notifications",
+                    granted: permissions.status(for: .userFolders) == .granted
+                ) { permissions.openSystemSettings(for: .userFolders) }
+                ForEach(installedBrowsers, id: \.bundle) { browser in
+                    permissionRow(
+                        "Automation (\(browser.name))",
+                        detail: "Reads the current tab's website, so youtube.com and docs.google.com count differently",
+                        granted: browserAutomation[browser.bundle] == .granted
+                    ) { requestBrowserAutomation(browser.bundle) }
+                }
+                Text("This build is a separate app from upstream Docky, so macOS asks again. Rows update by themselves once granted.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Activity") {
                 Toggle("Watch what I'm doing to detect drift", isOn: boolDefault(ActivityEngine.enabledKey, default: true))
                 Toggle("Read the current browser tab's website", isOn: boolDefault(ActivityEngine.readsBrowserURLsKey, default: true))
@@ -97,20 +122,23 @@ struct ModesSettingsView: View {
                 }
             }
 
-            Section("Classifier (free, on-device)") {
+            Section("Classifier") {
                 Picker("Order", selection: Binding(get: { router.strategy }, set: { router.strategy = $0 })) {
                     ForEach(ClassifierRouter.Strategy.allCases) { Text($0.title).tag($0) }
                 }
                 LabeledContent("Rules") { Text("Always on").foregroundStyle(.secondary) }
                 LabeledContent("Apple Intelligence") {
-                    availabilityText(router.availability[.foundationModels], unavailable: "Turn on Apple Intelligence in System Settings")
+                    availabilityText(router.availability[.foundationModels], unavailable: router.foundationUnavailableReason ?? "Unavailable")
                 }
                 LabeledContent("Ollama") {
-                    availabilityText(router.availability[.ollama], unavailable: "Not running (ollama serve)")
+                    availabilityText(router.availability[.ollama], unavailable: "Not installed or didn't start (Docky starts Ollama.app when needed)")
+                }
+                LabeledContent("Claude (your subscription)") {
+                    availabilityText(router.availability[.claude], unavailable: "Sign in to Claude in Settings → Claude")
                 }
                 TextField("Ollama model", text: stringDefault(OllamaClassifier.modelKey, default: "gemma4"))
                 Button("Check Again") { Task { await router.refreshAvailability() } }
-                Text("Rules decide most events from your mode files in microseconds. Ambiguous ones go to Apple's on-device model, or a local Ollama model. Claude isn't used here; it's reserved for writing modes and digests.")
+                Text("Rules decide most events from your mode files in microseconds. Ambiguous ones go to Apple's on-device model, then a local Ollama model, and only if neither can answer to Claude with your subscription (at most 6 a minute, and each app/site/title is remembered). Claude sees the app name, window title and website, never notification text. Pick the \"never leaves the Mac\" order to turn Claude off here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -144,6 +172,75 @@ struct ModesSettingsView: View {
         }
         .formStyle(.grouped)
         .task { await router.refreshAvailability() }
+        .task {
+            // Permission grants happen in System Settings; reflect them live.
+            while !Task.isCancelled {
+                permissions.refresh()
+                refreshBrowserAutomation()
+                if case .needsFullDiskAccess = hub.readerState, permissions.status(for: .userFolders) == .granted {
+                    hub.retry()
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    // MARK: Permissions
+
+    private var installedBrowsers: [(bundle: String, name: String)] {
+        ActivityEngine.browsers
+            .filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.key) != nil }
+            .map { (bundle: $0.key, name: $0.value) }
+            .sorted { $0.name < $1.name }
+    }
+
+    private func permissionRow(_ title: String, detail: String, granted: Bool, grant: @escaping () -> Void) -> some View {
+        HStack {
+            Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                .foregroundStyle(granted ? .green : .orange)
+            VStack(alignment: .leading) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !granted { Button("Grant…", action: grant) }
+        }
+    }
+
+    private func refreshBrowserAutomation() {
+        for browser in installedBrowsers {
+            browserAutomation[browser.bundle] = Self.automationStatus(bundle: browser.bundle, ask: false)
+        }
+    }
+
+    /// Asking needs the browser running; macOS shows its own prompt.
+    private func requestBrowserAutomation(_ bundle: String) {
+        if NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty,
+           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        }
+        Task.detached {
+            try? await Task.sleep(for: .seconds(1))
+            let status = Self.automationStatus(bundle: bundle, ask: true)
+            if status == .denied {
+                await MainActor.run {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+                }
+            }
+        }
+    }
+
+    nonisolated private static func automationStatus(bundle: String, ask: Bool) -> PermissionStatus {
+        let target = NSAppleEventDescriptor(bundleIdentifier: bundle)
+        guard let desc = target.aeDesc else { return .notDetermined }
+        let result = AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, ask)
+        switch result {
+        case noErr: return .granted
+        case OSStatus(errAEEventNotPermitted): return .denied
+        default: return .notDetermined
+        }
     }
 
     private func modeSummary(_ mode: FocusMode) -> String {

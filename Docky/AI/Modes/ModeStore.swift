@@ -72,7 +72,17 @@ final class ModeStore {
     /// Modes the user switches between are on unless disabled in Settings.
     var isEnabled: Bool {
         get { defaults.object(forKey: Keys.enabled) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Keys.enabled) }
+        set {
+            defaults.set(newValue, forKey: Keys.enabled)
+            if newValue {
+                defaults.removeObject(forKey: Keys.switcherInstalled)
+                ensureSwitcherOnBaseDock()
+            } else {
+                requestSwitch(to: nil, source: .user, bypassFriction: true)
+                removeSwitcherFromBaseDock()
+            }
+            ModeHotKeyService.shared.refresh()
+        }
     }
 
     static var directoryURL: URL {
@@ -90,6 +100,8 @@ final class ModeStore {
         static let enabled = "docky.modes.enabled"
         static let focusSession = "docky.modes.focusSession"
         static let appearanceRestore = "docky.modes.appearanceRestore"
+        static let switcherInstalled = "docky.modes.switcherInstalled"
+        static let autoActivateMigrated = "docky.modes.autoActivateMigrated"
     }
 
     private let defaults = UserDefaults.standard
@@ -107,6 +119,7 @@ final class ModeStore {
         seedIfNeeded()
         writeSchemaFile()
         reload()
+        migrateAutoActivation()
         activeModeID = defaults.string(forKey: Keys.activeModeID).flatMap { id in modes.contains { $0.id == id } ? id : nil }
         if let data = defaults.data(forKey: Keys.focusSession),
            let session = try? JSONDecoder().decode(FocusSession.self, from: data),
@@ -119,6 +132,48 @@ final class ModeStore {
             self.reload()
         }
         watcher?.start()
+        if !isEnabled, activeModeID != nil {
+            // Modes were turned off while one was active: back to the everyday dock.
+            activate(nil, source: .user)
+        }
+        ensureSwitcherOnBaseDock()
+    }
+
+    // MARK: Switcher on the everyday dock
+
+    /// The profile modes return to: the remembered base while a mode is
+    /// active, otherwise whatever profile is active now.
+    private var baseProfileID: String {
+        if activeModeID != nil, let base = defaults.string(forKey: Keys.baseProfileID) { return base }
+        return ProfileService.shared.activeProfileID
+    }
+
+    /// Without the switcher on the everyday dock there is no way into a
+    /// mode, so it goes at the leading edge once. Removing it by hand
+    /// sticks; turning modes off and on again puts it back.
+    func ensureSwitcherOnBaseDock() {
+        guard isEnabled, !defaults.bool(forKey: Keys.switcherInstalled) else { return }
+        let profiles = ProfileService.shared
+        guard var base = profiles.profile(id: baseProfileID), !base.id.hasPrefix("mode:") else { return }
+        defaults.set(true, forKey: Keys.switcherInstalled)
+        guard !base.pinnedItems.contains(where: Self.isSwitcher) else { return }
+        base.pinnedItems.insert(contentsOf: [DockyWidgetID.modeSwitcher.makePinnedItem(), .divider()], at: 0)
+        profiles.upsertProfile(base)
+    }
+
+    private func removeSwitcherFromBaseDock() {
+        let profiles = ProfileService.shared
+        guard var base = profiles.profile(id: baseProfileID),
+              let index = base.pinnedItems.firstIndex(where: Self.isSwitcher) else { return }
+        base.pinnedItems.remove(at: index)
+        if index < base.pinnedItems.count, base.pinnedItems[index].kind == .divider {
+            base.pinnedItems.remove(at: index)
+        }
+        profiles.upsertProfile(base)
+    }
+
+    private static func isSwitcher(_ item: PinnedTileItem) -> Bool {
+        item.kind == .widget && item.widgetKind == .docky(.modeSwitcher)
     }
 
     // MARK: Files
@@ -224,6 +279,19 @@ final class ModeStore {
         let existing = (try? FileManager.default.contentsOfDirectory(atPath: Self.directoryURL.path)) ?? []
         guard existing.filter({ $0.hasSuffix(".json") && !$0.hasPrefix("_") }).isEmpty else { return }
         for mode in SeedModes.all {
+            _ = try? save(mode)
+        }
+    }
+
+    /// Modes seeded before auto-activation existed never switch on by
+    /// themselves. Adds it once to the seeded work modes that have no
+    /// `autoActivate` of their own; later edits are left alone.
+    private func migrateAutoActivation() {
+        guard !defaults.bool(forKey: Keys.autoActivateMigrated) else { return }
+        defaults.set(true, forKey: Keys.autoActivateMigrated)
+        for id in SeedModes.autoActivatingIDs {
+            guard var mode = mode(id: id), mode.autoActivate == nil else { continue }
+            mode.autoActivate = .init(onActivitySeconds: SeedModes.autoActivateSeconds)
             _ = try? save(mode)
         }
     }

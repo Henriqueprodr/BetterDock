@@ -31,6 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// classification, notification triage and the Nudge engine.
     private func startForkServices() {
         ModeStore.shared.start()
+        ModeHotKeyService.shared.start()
         TemplateStore.shared.start()
         CommandServer.shared.start()
         ActivityEngine.shared.start()

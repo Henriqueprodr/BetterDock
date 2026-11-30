@@ -38,6 +38,9 @@ final class ActivityEngine {
     private var observers: [NSObjectProtocol] = []
     private var pollTimer: Timer?
     private var scheduleTimer: Timer?
+    private var availabilityTimer: Timer?
+    private var candidateTimer: Timer?
+    private var autoActivationPausedUntil: Date = .distantPast
     private var pendingEvaluation: DispatchWorkItem?
     private var classificationTask: Task<Void, Never>?
     private var offTaskSince: Date?
@@ -46,7 +49,7 @@ final class ActivityEngine {
     private var lastDriftActionAt: Date?
     private var started = false
 
-    private static let browsers: [String: String] = [
+    static let browsers: [String: String] = [
         "company.thebrowser.dia": "Dia",
         "company.thebrowser.Browser": "Arc",
         "com.google.Chrome": "Google Chrome",
@@ -67,10 +70,15 @@ final class ActivityEngine {
         })
         observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.resetDrift()
+            Task { await ClassifierRouter.shared.refreshAvailability() }
         })
         observers.append(NotificationCenter.default.addObserver(forName: ModeEvents.notification, object: nil, queue: .main) { [weak self] note in
             guard let self, let event = note.userInfo?["event"] as? ModeEvents.Event else { return }
-            if case .modeChanged = event {
+            if case let .modeChanged(_, _, source) = event {
+                // A manual choice wins over the classifier for a while.
+                if source == .user {
+                    self.autoActivationPausedUntil = Date().addingTimeInterval(15 * 60)
+                }
                 self.resetDrift()
                 self.updatePolling()
                 FoundationModelsClassifier.prewarm()
@@ -83,6 +91,9 @@ final class ActivityEngine {
         StatusPublisher.shared.register(section: "activity") { [weak self] in self?.statusSnapshot() ?? .null }
         StatusPublisher.shared.register(section: "classifier") { ClassifierRouter.shared.statsSnapshot() }
         Task { await ClassifierRouter.shared.refreshAvailability() }
+        availabilityTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
+            Task { await ClassifierRouter.shared.refreshAvailability() }
+        }
         updatePolling()
         evaluateSchedules()
         scheduleEvaluation(after: 1)
@@ -207,15 +218,24 @@ final class ActivityEngine {
         }
 
         // Auto-activation: sustained confident activity for another mode.
-        if let modeID = verdict.modeID, modeID != store.activeModeID, verdict.confidence >= 0.75,
+        if now >= autoActivationPausedUntil,
+           let modeID = verdict.modeID, modeID != store.activeModeID, verdict.confidence >= 0.75,
            let target = store.mode(id: modeID), let seconds = target.autoActivate?.onActivitySeconds, seconds > 0 {
             if candidateModeID != modeID {
                 candidateModeID = modeID
                 candidateSince = now
+                // Without an active mode nothing polls, so wake up when the
+                // candidate has lasted long enough.
+                candidateTimer?.invalidate()
+                candidateTimer = Timer.scheduledTimer(withTimeInterval: seconds + 0.5, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.scheduleEvaluation(after: 0) }
+                }
             }
         } else {
             candidateModeID = nil
             candidateSince = nil
+            candidateTimer?.invalidate()
+            candidateTimer = nil
         }
 
         checkDriftTimers()

@@ -47,6 +47,7 @@ struct DividerTileView: View {
                 dockSettings.setMagnification(!dockSettings.magnification)
             },
             .submenu(String(localized: "Position on Screen"), children: positionActions),
+            .submenu(String(localized: "Modes"), children: DockyWidgets.modeActions()),
             .divider,
 //            .action("Smart Organize Pinned Items") {
 //                TileStore.shared.smartOrganizePinnedItems()

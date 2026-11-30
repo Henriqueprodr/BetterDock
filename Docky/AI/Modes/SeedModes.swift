@@ -17,7 +17,19 @@ enum SeedModes {
         "web:youtube.com", "web:tiktok.com", "web:facebook.com",
     ]
 
-    static let all: [FocusMode] = [
+    /// Work modes switch themselves on after two minutes of confident
+    /// matching activity, so modes do something without a click.
+    static let autoActivatingIDs: Set<String> = ["writing", "building", "studying"]
+    static let autoActivateSeconds: Double = 120
+
+    static let all: [FocusMode] = base.map { mode in
+        guard autoActivatingIDs.contains(mode.id) else { return mode }
+        var mode = mode
+        mode.autoActivate = .init(onActivitySeconds: autoActivateSeconds)
+        return mode
+    }
+
+    private static let base: [FocusMode] = [
         FocusMode(
             id: "writing",
             name: "Writing",

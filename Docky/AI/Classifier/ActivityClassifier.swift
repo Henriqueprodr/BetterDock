@@ -33,7 +33,7 @@ nonisolated struct ActivitySnapshot: Equatable, Sendable {
 }
 
 nonisolated enum ClassifierTier: String, Codable, Sendable {
-    case rules, foundationModels, ollama, cache, none
+    case rules, foundationModels, ollama, claude, cache, none
 }
 
 nonisolated struct ActivityVerdict: Codable, Equatable, Sendable {
@@ -260,13 +260,14 @@ final class ClassifierRouter {
     static let shared = ClassifierRouter()
 
     enum Strategy: String, CaseIterable, Identifiable {
-        case auto, rulesOnly, preferOllama
+        case auto, localOnly, preferOllama, rulesOnly
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .auto: "Rules → Apple Intelligence → Ollama"
+            case .auto: "Rules → Apple Intelligence → Ollama → Claude"
+            case .localOnly: "Rules → Apple Intelligence → Ollama (never leaves the Mac)"
+            case .preferOllama: "Rules → Ollama → Apple Intelligence → Claude"
             case .rulesOnly: "Rules only"
-            case .preferOllama: "Rules → Ollama → Apple Intelligence"
             }
         }
     }
@@ -284,6 +285,7 @@ final class ClassifierRouter {
     private let rules = RuleClassifier()
     private let foundation = FoundationModelsClassifier()
     private let ollama = OllamaClassifier()
+    private let claude = ClaudeClassifier()
     private var activityCache: [String: ActivityVerdict] = [:]
     private var cacheOrder: [String] = []
 
@@ -291,16 +293,28 @@ final class ClassifierRouter {
 
     private var modelTiers: [ActivityClassifying] {
         switch strategy {
-        case .auto: [foundation, ollama]
-        case .preferOllama: [ollama, foundation]
+        case .auto: [foundation, ollama, claude]
+        case .localOnly: [foundation, ollama]
+        case .preferOllama: [ollama, foundation, claude]
         case .rulesOnly: []
         }
     }
+
+    /// Notification text stays on the Mac: Claude only ever sees app
+    /// names, window titles and website hosts.
+    private var notificationTiers: [ActivityClassifying] {
+        modelTiers.filter { $0.tier != .claude }
+    }
+
+    /// Why Apple Intelligence can't classify, for Settings; nil when it can.
+    private(set) var foundationUnavailableReason: String?
 
     func refreshAvailability() async {
         availability[.rules] = true
         availability[.foundationModels] = await foundation.isAvailable()
         availability[.ollama] = await ollama.isAvailable()
+        availability[.claude] = await claude.isAvailable()
+        foundationUnavailableReason = FoundationModelsClassifier.unavailableReason()
     }
 
     func classify(activity: ActivitySnapshot, modes: [FocusMode], active: FocusMode?) async -> ActivityVerdict {
@@ -328,7 +342,7 @@ final class ClassifierRouter {
             _ = record(tier: verdict.tier)
             return verdict
         }
-        for tier in modelTiers {
+        for tier in notificationTiers {
             guard await tier.isAvailable() else { continue }
             if var verdict = await tier.classify(notification: notification, modes: modes, active: active) {
                 if let id = verdict.relevantModeID, !modes.contains(where: { $0.id == id }) { verdict.relevantModeID = nil }

@@ -122,30 +122,38 @@ enum DockyWidgets {
         }
     }
 
+    /// Switch / leave / focus / Claude, shared by the switcher's menu and
+    /// the dock's divider menu.
+    static func modeActions() -> [ContextAction] {
+        let store = ModeStore.shared
+        var actions: [ContextAction] = store.modes.enumerated().map { index, mode in
+            let shortcut = index < 9 ? "  ⌃⌥\(index + 1)" : ""
+            return .action(mode.name + shortcut, isOn: store.activeModeID == mode.id) {
+                store.requestSwitch(to: mode.id, source: .user)
+            }
+        }
+        actions.append(.divider)
+        actions.append(.action(String(localized: "Leave Modes") + "  ⌃⌥0") {
+            store.requestSwitch(to: nil, source: .user)
+        })
+        actions.append(.action(store.focusSession == nil
+            ? String(localized: "Start Focus Session")
+            : String(localized: "Stop Focus Session")) {
+            store.toggleFocus()
+        })
+        actions.append(.action(String(localized: "Ask Claude…")) {
+            ModeCommandBar.shared.show()
+        })
+        actions.append(.action(String(localized: "Edit Modes…")) {
+            SettingsNavigator.shared.requestPane(id: "aiModes")
+        })
+        return actions
+    }
+
     static func contextActions(for id: DockyWidgetID, widget: WidgetTile) -> [ContextAction] {
         switch id {
         case .modeSwitcher:
-            var actions: [ContextAction] = ModeStore.shared.modes.map { mode in
-                .action(mode.name, isOn: ModeStore.shared.activeModeID == mode.id) {
-                    ModeStore.shared.requestSwitch(to: mode.id, source: .user)
-                }
-            }
-            actions.append(.divider)
-            actions.append(.action(String(localized: "Leave Modes")) {
-                ModeStore.shared.requestSwitch(to: nil, source: .user)
-            })
-            actions.append(.action(ModeStore.shared.focusSession == nil
-                ? String(localized: "Start Focus Session")
-                : String(localized: "Stop Focus Session")) {
-                ModeStore.shared.toggleFocus()
-            })
-            actions.append(.action(String(localized: "Ask Claude…")) {
-                ModeCommandBar.shared.show()
-            })
-            actions.append(.action(String(localized: "Edit Modes…")) {
-                SettingsNavigator.shared.requestPane(id: "aiModes")
-            })
-            return actions
+            return modeActions()
         case .focusTimer:
             return [.action(ModeStore.shared.focusSession == nil
                 ? String(localized: "Start Focus Session")

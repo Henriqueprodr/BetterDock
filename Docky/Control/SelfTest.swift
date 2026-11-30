@@ -118,6 +118,13 @@ enum SelfTest {
             let schema: [String: Any] = ["type": "object", "properties": ["n": ["type": "integer"]], "required": ["n"]]
             let structured = blocking { try? await ClaudeCLI.shared.ask("Return n = 7.", schema: schema, timeout: 90) }
             check(structured??.structuredOutput?["n"]?.doubleValue == 7, "structured output (--json-schema)")
+            let classifier = ClaudeClassifier()
+            check(blocking { await classifier.isAvailable() } == true, "Claude classifier tier is available")
+            let draft = ActivitySnapshot(bundleIdentifier: "com.example.editor", appName: "Scrivener", windowTitle: "Chapter 3 – Draft.scriv", host: nil, idleSeconds: 0, timestamp: Date())
+            let started = Date()
+            let verdict = blocking { await classifier.classify(activity: draft, modes: modes, active: writing) }
+            print("  · \(String(format: "%.2f", Date().timeIntervalSince(started)))s → \(String(describing: verdict ?? nil))")
+            check(verdict??.modeID == "writing", "Claude puts a Scrivener draft in Writing")
         }
 
         print("\(passes) passed, \(failures) failed")
