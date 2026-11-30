@@ -271,6 +271,8 @@ private struct DockEditorGalleryItem: Equatable, Identifiable {
             String(localized: "Shows your own photos, cycling through them as a slideshow.")
         case .external:
             String(localized: "Community widget loaded from an external bundle.")
+        case .docky(let id):
+            id.subtitle
         }
     }
 
@@ -306,6 +308,8 @@ private struct DockEditorGalleryItem: Equatable, Identifiable {
                 "photo.on.rectangle.angled"
             case .external(let identifier):
                 ExternalWidgetRegistry.shared.metadata(for: identifier)?.systemImageName ?? "puzzlepiece.extension"
+            case .docky(let id):
+                id.systemImage
             }
         case .smartStack:
             "square.stack.3d.up"

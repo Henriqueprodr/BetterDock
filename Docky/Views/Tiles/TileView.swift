@@ -2185,6 +2185,19 @@ struct TileView: View {
             }
             actions.append(widgetRemovalAction(for: widget))
             return actions
+        case .docky(let id):
+            var actions = DockyWidgets.contextActions(for: id, widget: widget)
+            if !actions.isEmpty { actions.append(.divider) }
+            if let spanMenuAction = widgetSpanMenuAction(for: widget) {
+                actions.append(spanMenuAction)
+                actions.append(.divider)
+            }
+            if let settingsAction = widgetSettingsAction(for: widget) {
+                actions.append(settingsAction)
+                actions.append(.divider)
+            }
+            actions.append(widgetRemovalAction(for: widget))
+            return actions
         }
     }
 
@@ -2365,6 +2378,8 @@ struct TileView: View {
             }
         case .external:
             break
+        case .docky:
+            DockyWidgets.handleTap(widget)
         }
     }
 

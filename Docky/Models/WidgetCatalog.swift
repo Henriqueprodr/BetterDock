@@ -124,7 +124,7 @@ enum WidgetCatalog {
         genericNowPlaying,
         search,
         photoFrame,
-    ]
+    ] + DockyWidgetID.allCases.map(\.registration)
 
     /// All available widget registrations, built-ins plus any external
     /// bundles that ExternalWidgetLoader has registered. Computed (not

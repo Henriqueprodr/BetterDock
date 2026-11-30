@@ -108,6 +108,25 @@ final class ProfileService {
         return profile
     }
 
+    /// Inserts `profile`, or replaces the profile with the same id. If it
+    /// is the active profile its tiles are re-applied. Used for profiles
+    /// Docky manages itself (mode docks, templates).
+    func upsertProfile(_ profile: DockProfile) {
+        if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[idx] = profile
+        } else {
+            profiles.append(profile)
+        }
+        persist()
+        if profile.id == activeProfileID {
+            DockyPreferences.shared.applyProfile(profile)
+        }
+    }
+
+    func profile(id: String) -> DockProfile? {
+        profiles.first { $0.id == id }
+    }
+
     func renameProfile(id: String, to newName: String) {
         guard let idx = profiles.firstIndex(where: { $0.id == id }) else { return }
         profiles[idx].name = newName

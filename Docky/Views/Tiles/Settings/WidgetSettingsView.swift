@@ -66,6 +66,8 @@ struct WidgetSettingsView: View {
                 tileID: tileID,
                 schema: ExternalWidgetRegistry.shared.metadata(for: identifier)?.settingsSchema ?? []
             )
+        case .docky(let id):
+            DockyWidgetSettingsContent(id: id, tileID: tileID)
         case .calendarDate, .reminders, .batteries, .systemStatus, .search, .photoFrame:
             EmptyView()
         }

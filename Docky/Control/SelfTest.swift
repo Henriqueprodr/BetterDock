@@ -1,0 +1,123 @@
+//
+//  SelfTest.swift
+//  Docky
+//
+//  `dockyctl selftest`: checks the pure logic behind modes without the UI
+//  (rule classifier, deadline extraction, schedules, mode file round-trip,
+//  template recipes) and, with --claude, a real round-trip through the
+//  user's Claude Code login.
+//
+
+import Foundation
+
+enum SelfTest {
+    private static var failures = 0
+    private static var passes = 0
+
+    private static func check(_ condition: Bool, _ name: String) {
+        if condition {
+            passes += 1
+            print("  ✓ \(name)")
+        } else {
+            failures += 1
+            print("  ✗ \(name)")
+        }
+    }
+
+    static func run(includeClaude: Bool) -> Int32 {
+        print("Rules")
+        let writing = SeedModes.all.first { $0.id == "writing" }!
+        let modes = SeedModes.all
+        let rules = RuleClassifier()
+
+        let on = blocking { await rules.classify(activity: snapshot("md.obsidian"), modes: modes, active: writing) }
+        check(on??.onTask == true && on??.tier == .rules, "Obsidian is on-task in Writing")
+
+        let off = blocking { await rules.classify(activity: snapshot("ru.keepcoder.Telegram"), modes: modes, active: writing) }
+        check(off??.onTask == false, "Telegram is a distraction in Writing")
+
+        let web = blocking { await rules.classify(activity: snapshot("company.thebrowser.dia", host: "docs.google.com"), modes: modes, active: writing) }
+        check(web??.onTask == true, "docs.google.com in Dia is on-task in Writing")
+
+        let parent = blocking { await rules.classify(activity: snapshot("company.thebrowser.dia", host: "m.youtube.com"), modes: modes, active: writing) }
+        check(parent??.onTask == false, "m.youtube.com matches web:youtube.com")
+
+        let other = blocking { await rules.classify(activity: snapshot("com.googlecode.iterm2"), modes: modes, active: writing) }
+        check(other??.modeID == "building" && other??.onTask == false, "iTerm belongs to Building")
+
+        let neutral = blocking { await rules.classify(activity: snapshot("com.apple.finder"), modes: modes, active: writing) }
+        check(neutral??.onTask == nil, "Finder is neutral")
+
+        let unknown = blocking { await rules.classify(activity: snapshot("com.example.unknown"), modes: modes, active: writing) }
+        check(unknown == .some(nil), "Unknown apps escalate to a model tier")
+
+        print("Notifications")
+        let slack = IncomingNotification(id: "1", bundleIdentifier: "com.tinyspeck.slackmacgap", appName: "Slack", title: "Maya Chen", subtitle: "#launch", body: "can you sign off on the launch post? it goes out at 3", date: Date())
+        let verdict = blocking { await rules.classify(notification: slack, modes: modes, active: writing) }
+        check(verdict??.urgency == .timeSensitive, "sign-off request is time-sensitive")
+        check(verdict??.deadline == "needs your answer before 3pm", "deadline \"goes out at 3\" → before 3pm")
+        check(RuleClassifier.deadlinePhrase(in: "lunch by noon?") == "needs your answer before noon", "deadline \"by noon\"")
+        check(RuleClassifier.isUrgent(text: "newsletter: weekly digest", bundle: nil) == false, "newsletters aren't urgent")
+
+        print("Schedules")
+        let window = ScheduleWindow(string: "mon-fri 09:00-12:00")
+        var components = DateComponents(year: 2026, month: 11, day: 30, hour: 10, minute: 0) // a Monday
+        let monday = Calendar.current.date(from: components)!
+        components.day = 29
+        let sunday = Calendar.current.date(from: components)!
+        check(window?.contains(monday) == true, "Mon 10:00 is inside mon-fri 09:00-12:00")
+        check(window?.contains(sunday) == false, "Sun 10:00 is outside")
+        check(ScheduleWindow(string: "22:00-02:00")?.contains(Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 1))!) == true, "overnight window wraps")
+
+        print("Mode files")
+        let encoded = try? JSONEncoder().encode(writing)
+        let decoded = encoded.flatMap { try? JSONDecoder().decode(FocusMode.self, from: $0) }
+        check(decoded == writing, "mode JSON round-trips")
+        let minimal = try? JSONDecoder().decode(FocusMode.self, from: Data(#"{"id":"x","name":"X"}"#.utf8))
+        check(minimal?.name == "X", "minimal mode file is valid")
+        check(FocusMode(id: "", name: "Deep Work!").normalized().id == "deep-work", "ids are slugged")
+
+        print("Settings")
+        check(SettingsRegistry.color(fromHex: "#C98A2E").map(SettingsRegistry.hex) == "#C98A2E", "hex colors round-trip")
+
+        print("Templates")
+        check(Set(BuiltInTemplates.all.map(\.id)).count == BuiltInTemplates.all.count, "template ids are unique")
+        let unknownSettings = BuiltInTemplates.all.flatMap { ($0.settings ?? [:]).keys }.filter { SettingsRegistry.shared.descriptors[$0] == nil }
+        check(unknownSettings.isEmpty, "templates only use known settings \(unknownSettings)")
+
+        if includeClaude {
+            print("Claude")
+            let status = blocking { await ClaudeCLI.shared.authStatus() }
+            print("  · \(status?.summary ?? "?")")
+            check(status?.isUsable == true, "signed in")
+            let reply = blocking { try? await ClaudeCLI.shared.ask("Reply with exactly: ok", timeout: 90) }
+            check(reply??.result?.lowercased().contains("ok") == true, "one-shot prompt")
+            let schema: [String: Any] = ["type": "object", "properties": ["n": ["type": "integer"]], "required": ["n"]]
+            let structured = blocking { try? await ClaudeCLI.shared.ask("Return n = 7.", schema: schema, timeout: 90) }
+            check(structured??.structuredOutput?["n"]?.doubleValue == 7, "structured output (--json-schema)")
+        }
+
+        print("\(passes) passed, \(failures) failed")
+        return failures == 0 ? 0 : 1
+    }
+
+    private static func snapshot(_ bundle: String, host: String? = nil) -> ActivitySnapshot {
+        ActivitySnapshot(bundleIdentifier: bundle, appName: bundle, windowTitle: nil, host: host, idleSeconds: 0, timestamp: Date())
+    }
+
+    /// Runs async work to completion from the synchronous CLI.
+    private static func blocking<T>(_ work: @escaping @Sendable () async -> T) -> T? {
+        let semaphore = DispatchSemaphore(value: 0)
+        let box = Box<T>()
+        Task.detached {
+            box.value = await work()
+            semaphore.signal()
+        }
+        semaphore.wait()
+        return box.value
+    }
+
+    private final class Box<T>: @unchecked Sendable {
+        var value: T?
+    }
+}

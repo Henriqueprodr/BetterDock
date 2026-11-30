@@ -50,6 +50,8 @@ extension WidgetKind {
             false
         case .external(let identifier):
             !(ExternalWidgetRegistry.shared.metadata(for: identifier)?.settingsSchema.isEmpty ?? true)
+        case .docky(let id):
+            id.hasSettings
         }
     }
 }

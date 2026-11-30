@@ -7,6 +7,11 @@ import SwiftUI
 
 private enum SettingsPane: String, CaseIterable, Identifiable {
     case profiles
+    case templates
+    case aiModes
+    case claude
+    case nudge
+    case automation
     case appearanceGeneral
     case appearanceIndicators
     case appearanceTileLayout
@@ -38,6 +43,11 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .profiles: "Profiles"
+        case .templates: "Templates"
+        case .aiModes: "Modes & Focus"
+        case .claude: "Claude"
+        case .nudge: "Nudge"
+        case .automation: "Automation"
         case .appearanceGeneral: "General"
         case .appearanceIndicators: "Indicators"
         case .appearanceTileLayout: "Tile Layout"
@@ -69,6 +79,11 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .profiles: "person.crop.rectangle.stack"
+        case .templates: "rectangle.3.group"
+        case .aiModes: "sparkles"
+        case .claude: "brain.head.profile"
+        case .nudge: "bell.badge"
+        case .automation: "terminal"
         case .appearanceGeneral: "slider.horizontal.3"
         case .appearanceIndicators: "circle.bottomhalf.filled"
         case .appearanceTileLayout: "square.grid.3x3"
@@ -100,6 +115,11 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var tileColor: Color {
         switch self {
         case .profiles: .indigo
+        case .templates: .orange
+        case .aiModes: .purple
+        case .claude: .brown
+        case .nudge: .blue
+        case .automation: .gray
         case .appearanceGeneral: .teal
         case .appearanceIndicators: .green
         case .appearanceTileLayout: .orange
@@ -138,7 +158,9 @@ private struct SettingsSection: Identifiable {
 
 private let settingsSections: [SettingsSection] = [
     SettingsSection(id: "profiles", title: "Profiles", panes: [.profiles]),
+    SettingsSection(id: "ai", title: "AI & Focus", panes: [.aiModes, .claude, .nudge]),
     SettingsSection(id: "appearance", title: "Appearance", panes: [
+        .templates,
         .appearanceThemes,
         .appearanceGeneral,
         .appearanceIndicators,
@@ -167,6 +189,7 @@ private let settingsSections: [SettingsSection] = [
     SettingsSection(id: "system", title: "System", panes: [
         .behaviorLaunch,
         .behaviorSystemDock,
+        .automation,
         .permissions,
         .updates
     ]),
@@ -344,6 +367,16 @@ private struct SettingsDetailView: View {
         switch pane {
         case .profiles:
             ProfilesSettingsView()
+        case .templates:
+            TemplatesSettingsView()
+        case .aiModes:
+            ModesSettingsView()
+        case .claude:
+            ClaudeSettingsView()
+        case .nudge:
+            NudgeSettingsView()
+        case .automation:
+            AutomationSettingsView()
         case .appearanceGeneral:
             AppearanceSettingsView(subsection: .general)
         case .appearanceIndicators:

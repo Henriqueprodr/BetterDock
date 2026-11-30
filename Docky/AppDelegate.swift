@@ -12,7 +12,6 @@ import Combine
 import Sparkle
 import UniformTypeIdentifiers
 
-@main
 class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @IBOutlet var window: NSWindow!
@@ -27,6 +26,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// on screen but rarely the active app, so macOS would otherwise throttle
     /// its timers and run loop and make hover, magnification and autohide lag.
     private var appNapActivity: NSObjectProtocol?
+
+    /// Modes, the command surface for dockyctl / MCP, templates, activity
+    /// classification, notification triage and the Nudge engine.
+    private func startForkServices() {
+        ModeStore.shared.start()
+        TemplateStore.shared.start()
+        CommandServer.shared.start()
+        ActivityEngine.shared.start()
+        NotificationHub.shared.start()
+        NudgeBridge.shared.start()
+        StatusPublisher.shared.scheduleWrite()
+    }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LegacySettingsImporter.runIfNeeded()
@@ -71,6 +82,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DockyPreferences.shared.applyOpenAtLoginPreference()
         TileStore.shared.syncPreferencesFromSystemDockIfNeeded()
         ProfileTriggerEngine.shared.start()
+        startForkServices()
 
         PermissionsService.shared.refresh()
 
@@ -173,6 +185,35 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             applyDockAction(path: path)
         case "profile":
             applyProfileAction(path: path, queryItems: queryItems)
+        case "mode":
+            // docky-local://mode/<id>, /off, /stay; ?force=1 skips the wait
+            let target = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let force = queryItems.contains { $0.name == "force" && $0.value != "0" }
+            switch target {
+            case "", "off": ModeStore.shared.requestSwitch(to: nil, source: .user)
+            case "stay": ModeStore.shared.cancelPendingSwitch()
+            case "ask": ModeCommandBar.shared.show()
+            default: ModeStore.shared.requestSwitch(to: target, source: .user, bypassFriction: force)
+            }
+        case "focus":
+            if path.hasPrefix("/stop") {
+                ModeStore.shared.stopFocus()
+            } else {
+                let minutes = queryItems.first { $0.name == "minutes" }?.value.flatMap(Double.init)
+                ModeStore.shared.startFocus(minutes: minutes ?? ModeStore.shared.activeMode?.focusTimer?.defaultMinutes ?? 50)
+            }
+        case "template":
+            let id = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            if id == "undo" {
+                TemplateStore.shared.undo()
+            } else {
+                let scope: DockTemplate.ApplyScope = queryItems.contains { $0.name == "scope" && $0.value == "appearance" } ? .appearance : .everything
+                try? TemplateStore.shared.apply(id: id, scope: scope)
+            }
+        case "command":
+            if let json = queryItems.first(where: { $0.name == "json" })?.value {
+                Task { _ = await DockyCommandRouter.shared.handle(json: json) }
+            }
         default:
             break
         }

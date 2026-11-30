@@ -115,6 +115,9 @@ enum WidgetKind: Codable, Identifiable, Hashable {
     /// "com.example.MyWidget"); the live registration is owned by
     /// ExternalWidgetRegistry.
     case external(String)
+    /// Widgets added by this fork (modes, focus timer, web links, Nudge).
+    /// Persisted as `docky:<id>`. Behavior lives in `DockyWidgets`.
+    case docky(DockyWidgetID)
 
     nonisolated static let builtInCases: [WidgetKind] = [
         .calendar,
@@ -144,6 +147,7 @@ enum WidgetKind: Codable, Identifiable, Hashable {
         case .search: "search"
         case .photoFrame: "photoFrame"
         case .external(let identifier): "external:\(identifier)"
+        case .docky(let id): "docky:\(id.rawValue)"
         }
     }
 
@@ -152,6 +156,11 @@ enum WidgetKind: Codable, Identifiable, Hashable {
             let identifier = String(rawValue.dropFirst("external:".count))
             guard !identifier.isEmpty else { return nil }
             self = .external(identifier)
+            return
+        }
+        if rawValue.hasPrefix("docky:") {
+            guard let id = DockyWidgetID(rawValue: String(rawValue.dropFirst("docky:".count))) else { return nil }
+            self = .docky(id)
             return
         }
         switch rawValue {
@@ -209,6 +218,8 @@ enum WidgetKind: Codable, Identifiable, Hashable {
             String(localized: "Photo Frame")
         case .external(let identifier):
             ExternalWidgetRegistry.shared.metadata(for: identifier)?.displayName ?? identifier
+        case .docky(let id):
+            id.title
         }
     }
 
@@ -220,6 +231,8 @@ enum WidgetKind: Codable, Identifiable, Hashable {
             TileSpan.allCases
         case .external(let identifier):
             ExternalWidgetRegistry.shared.metadata(for: identifier)?.supportedSpans ?? TileSpan.allCases
+        case .docky(let id):
+            id.supportedSpans
         }
     }
 
@@ -231,6 +244,8 @@ enum WidgetKind: Codable, Identifiable, Hashable {
             .standard
         case .external(let identifier):
             ExternalWidgetRegistry.shared.metadata(for: identifier)?.expansionExtent ?? .standard
+        case .docky:
+            .standard
         }
     }
 
@@ -247,6 +262,8 @@ enum WidgetKind: Codable, Identifiable, Hashable {
             false
         case .external(let identifier):
             ExternalWidgetRegistry.shared.metadata(for: identifier)?.isExpandable ?? false
+        case .docky(let id):
+            id.isExpandable
         }
     }
 }

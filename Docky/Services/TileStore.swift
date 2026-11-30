@@ -2448,7 +2448,7 @@ final class TileStore: ObservableObject {
             mediaPlayback.state(for: display.bundleIdentifier)?.hasContent == true
         case .calendar, .calendarDate, .reminders, .batteries, .systemStatus, .weather, .search, .photoFrame:
             true
-        case .external:
+        case .external, .docky:
             true
         }
     }
