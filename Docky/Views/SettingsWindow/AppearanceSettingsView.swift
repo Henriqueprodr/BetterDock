@@ -66,6 +66,26 @@ struct AppearanceSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 4)
+
+            Picker("Glass Material", selection: $preferences.liquidGlassVariant) {
+                ForEach(DockLiquidGlassVariant.allCases) { variant in
+                    Text(variant.title).tag(variant)
+                }
+            }
+            .disabled(preferences.disablesGlassLook)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("Backdrop", selection: $preferences.windowBackdropStyle) {
+                    ForEach(DockBackdropStyle.allCases) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
+
+                Text("Blur behind the dock when Liquid Glass is off. \"Clipped\" stops exactly at the dock's edge; the legacy mode blurs the whole window, which shows as a band (or a reflection-like strip) around the dock.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 4)
         }
 
         Section("Reset Appearance") {

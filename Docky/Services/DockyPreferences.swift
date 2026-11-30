@@ -548,6 +548,50 @@ enum MaximizedWindowBehavior: String, CaseIterable, Identifiable {
     }
 }
 
+/// What sits behind the dock chrome when Liquid Glass isn't drawing it.
+enum DockBackdropStyle: String, CaseIterable, Identifiable {
+    /// System vibrancy clipped to the chrome's exact shape.
+    case vibrancy
+    /// Upstream behavior: a SkyLight blur under the whole window. The
+    /// window is larger than the chrome (content insets, magnification
+    /// headroom), so blurred wallpaper shows as a square-edged band
+    /// around and under the dock, which reads like a reflection.
+    case windowBlur
+    /// Just the tint, no blur.
+    case none
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .vibrancy: String(localized: "Blur (Clipped)")
+        case .windowBlur: String(localized: "Blur (Whole Window, Legacy)")
+        case .none: String(localized: "None")
+        }
+    }
+}
+
+/// Private `NSGlassEffectView` variants worth offering for the chrome.
+enum DockLiquidGlassVariant: Int, CaseIterable, Identifiable {
+    case regular = 0
+    case clear = 1
+    case dock = 2
+    case bubbles = 11
+    case control = 19
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .regular: String(localized: "Regular")
+        case .clear: String(localized: "Clear")
+        case .dock: String(localized: "Dock")
+        case .bubbles: String(localized: "Bubbles (Upstream)")
+        case .control: String(localized: "Control")
+        }
+    }
+}
+
 /// How Docky behaves on a fullscreen Space.
 enum DockFullscreenBehavior: String, CaseIterable, Identifiable {
     /// Never drawn on fullscreen Spaces. The panel drops
@@ -1606,6 +1650,24 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
             guard windowTintOpacity != oldValue else { return }
             defaults.set(Double(windowTintOpacity), forKey: Keys.windowTintOpacity)
             markAppearanceOverride(Keys.windowTintOpacity)
+        }
+    }
+
+    /// Backdrop under the chrome when Liquid Glass isn't drawing it.
+    var windowBackdropStyle: DockBackdropStyle {
+        didSet {
+            guard windowBackdropStyle != oldValue else { return }
+            defaults.set(windowBackdropStyle.rawValue, forKey: Keys.windowBackdropStyle)
+        }
+    }
+
+    /// `NSGlassEffectView` variant for the chrome on macOS 26. Upstream used
+    /// 11 ("bubbles"), whose heavy edge refraction and specular highlights
+    /// read as reflections inside the dock; 2 is the system Dock's material.
+    var liquidGlassVariant: DockLiquidGlassVariant {
+        didSet {
+            guard liquidGlassVariant != oldValue else { return }
+            defaults.set(liquidGlassVariant.rawValue, forKey: Keys.liquidGlassVariant)
         }
     }
 
@@ -3686,6 +3748,8 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         static let showsMinimizedWindows = "docky.showsMinimizedWindows"
         static let hidesDuringFullscreen = "docky.hidesDuringFullscreen"
         static let fullscreenBehavior = "docky.fullscreenBehavior"
+        static let windowBackdropStyle = "docky.windowBackdropStyle"
+        static let liquidGlassVariant = "docky.liquidGlassVariant"
         static let enablesShelveMode = "docky.enablesShelveMode"
         static let shelveHidesFinder = "docky.shelveHidesFinder"
         static let shelveHidesTrash = "docky.shelveHidesTrash"
@@ -3801,6 +3865,8 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         static let showsMinimizedWindows = true
         static let hidesDuringFullscreen = true
         static let fullscreenBehavior: DockFullscreenBehavior = .neverShow
+        static let windowBackdropStyle: DockBackdropStyle = .vibrancy
+        static let liquidGlassVariant: DockLiquidGlassVariant = .dock
         static let enablesShelveMode = false
         static let shelveHidesFinder = true
         static let shelveHidesTrash = true
@@ -4084,6 +4150,10 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         let resolvedFullscreenBehavior = defaults.string(forKey: Keys.fullscreenBehavior)
             .flatMap(DockFullscreenBehavior.init(rawValue:)) ?? DefaultValues.fullscreenBehavior
         self.fullscreenBehavior = resolvedFullscreenBehavior
+        self.windowBackdropStyle = defaults.string(forKey: Keys.windowBackdropStyle)
+            .flatMap(DockBackdropStyle.init(rawValue:)) ?? DefaultValues.windowBackdropStyle
+        self.liquidGlassVariant = (defaults.object(forKey: Keys.liquidGlassVariant) as? Int)
+            .flatMap(DockLiquidGlassVariant.init(rawValue:)) ?? DefaultValues.liquidGlassVariant
         self.hidesDuringFullscreen = resolvedFullscreenBehavior.hidesDuringFullscreen
         self.enablesShelveMode = storedEnablesShelveMode ?? DefaultValues.enablesShelveMode
         self.shelveHidesFinder = storedShelveHidesFinder ?? DefaultValues.shelveHidesFinder

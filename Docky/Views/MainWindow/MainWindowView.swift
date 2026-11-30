@@ -80,6 +80,9 @@ struct MainWindowView: View {
                 if !preferences.effectiveDisablesGlassLook,
                    FeatureGate.shared.isAvailable(.liquidGlass),
                    #available(macOS 26.0, *) {
+                    // Variant is user-selectable; the default ("dock") is
+                    // the system Dock's material. Upstream's 11 ("bubbles")
+                    // refracted and highlighted like a reflection.
                     // NSGlassEffectView only supports a uniform corner
                     // radius via `layer.cornerRadius`. Pass the largest
                     // of the four so the material extends out to the
@@ -88,12 +91,14 @@ struct MainWindowView: View {
                     // radii. Net result: per-corner radii visually, no
                     // private-API surface area added.
                     LiquidGlassChromeView(
-                        variant: 11,
+                        variant: preferences.liquidGlassVariant.rawValue,
                         cornerRadius: max(
                             radii.topLeading, radii.topTrailing,
                             radii.bottomLeading, radii.bottomTrailing
                         )
                     )
+                } else if preferences.windowBackdropStyle == .vibrancy {
+                    ChromeBackdropView(cornerRadii: radii)
                 }
             }
             .clipShape(UnevenRoundedRectangle(cornerRadii: radii, style: .continuous))

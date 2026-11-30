@@ -24,6 +24,7 @@
 //
 
 import AppKit
+import QuartzCore
 import ApplicationServices
 import Combine
 import ScreenCaptureKit
@@ -181,7 +182,29 @@ final class WindowRegistry: ObservableObject {
 
     /// OS-reported bounds for a CGWindowID, or nil when the window no
     /// longer exists from the WindowServer's perspective.
+    /// `visible` / `switchable` are read many times per refresh (overlap
+    /// checks, previews, the switcher), and each read used to do one
+    /// WindowServer round-trip per window. Bounds are memoized for a quarter
+    /// second, which is shorter than any UI that reads them can notice.
+    private var cgFrameCache: [CGWindowID: CGRect?] = [:]
+    private var cgFrameCacheStamp: CFTimeInterval = 0
+    private let cgFrameCacheLifetime: CFTimeInterval = 0.25
+
     private func cgWindowFrame(forID cgWindowID: CGWindowID) -> CGRect? {
+        let now = CACurrentMediaTime()
+        if now - cgFrameCacheStamp > cgFrameCacheLifetime {
+            cgFrameCache.removeAll(keepingCapacity: true)
+            cgFrameCacheStamp = now
+        }
+        if let cached = cgFrameCache[cgWindowID] {
+            return cached
+        }
+        let frame = uncachedCGWindowFrame(forID: cgWindowID)
+        cgFrameCache[cgWindowID] = frame
+        return frame
+    }
+
+    private func uncachedCGWindowFrame(forID cgWindowID: CGWindowID) -> CGRect? {
         let descriptions = CGWindowListCopyWindowInfo(
             [.optionIncludingWindow],
             cgWindowID

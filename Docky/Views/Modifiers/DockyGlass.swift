@@ -167,7 +167,9 @@ private struct SkyLightHostBlurInstaller: NSViewRepresentable {
         }
 
         func applyToHostWindow() {
-            guard let window, window.windowNumber > 0 else { return }
+            // The dock panel owns its own blur policy (see MainWindow); a
+            // tile's fallback glass must not re-blur the whole panel.
+            guard let window, window.windowNumber > 0, !(window is MainWindow) else { return }
             _ = CGSSetWindowBackgroundBlurRadius(
                 CGSMainConnectionID(),
                 window.windowNumber,

@@ -399,6 +399,7 @@ final class MainWindow: NSPanel {
         observeScreenAndSpaceInputs()
         observeWindowPlacementInputs()
         observeVisibilityInputs()
+        observeBackdropInputs()
         updatePointerScreenMonitoring()
         let initialOverlap = computeContentOverlapStateOnTargetScreen()
         isFullscreenActiveOnTargetScreen = initialOverlap.isFullscreen
@@ -435,12 +436,15 @@ final class MainWindow: NSPanel {
         applyBackgroundBlur()
     }
 
+    /// Whole-window SkyLight blur is only used in the legacy backdrop
+    /// mode; otherwise the chrome draws its own clipped blur and the
+    /// window's radius is reset to 0 so no band of blur shows around it.
     private func applyBackgroundBlur() {
         guard windowNumber > 0 else { return }
         _ = CGSSetWindowBackgroundBlurRadius(
             CGSMainConnectionID(),
             windowNumber,
-            backgroundBlurRadius
+            preferences.windowBackdropStyle == .windowBlur ? backgroundBlurRadius : 0
         )
     }
 
@@ -591,6 +595,14 @@ final class MainWindow: NSPanel {
                 self?.updateFullscreenStateAndApply(animated: true)
             }
             .store(in: &cancellables)
+    }
+
+    private func observeBackdropInputs() {
+        observeChanges { [weak self] in
+            _ = DockyPreferences.shared.windowBackdropStyle
+            self?.applyBackgroundBlur()
+        }
+        .store(in: &cancellables)
     }
 
     private func observeVisibilityInputs() {
