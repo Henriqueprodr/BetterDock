@@ -266,9 +266,18 @@ final class MainWindow: NSPanel {
     private var lastPointerScreenFrame: CGRect?
     private var isFullscreenActiveOnTargetScreen = false
     private var isMaximizedActiveOnTargetScreen = false
+    /// Reveal-on-edge only: the panel temporarily carries
+    /// `.fullScreenAuxiliary` so it can appear on the current fullscreen
+    /// Space. Cleared once it slides away again.
+    private var isJoinedToFullscreenSpace = false
+    private var leaveFullscreenSpaceWorkItem: DispatchWorkItem?
 
+    /// Only Reveal-on-edge needs to "hide" on a fullscreen Space. In Never
+    /// Show the panel isn't on fullscreen Spaces at all, so treating
+    /// fullscreen as an overlap would just make it slide back in every
+    /// time you return to a desktop.
     private var fullscreenHidingActive: Bool {
-        isFullscreenActiveOnTargetScreen && preferences.hidesDuringFullscreen
+        isFullscreenActiveOnTargetScreen && preferences.fullscreenBehavior == .revealOnEdge
     }
 
     private var effectivelyAutohides: Bool {
@@ -406,6 +415,7 @@ final class MainWindow: NSPanel {
     deinit {
         fullscreenRecheckWorkItem?.cancel()
         fullscreenRevealWorkItem?.cancel()
+        leaveFullscreenSpaceWorkItem?.cancel()
         if let globalPointerMonitor {
             NSEvent.removeMonitor(globalPointerMonitor)
         }
@@ -528,7 +538,9 @@ final class MainWindow: NSPanel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.applyCurrentFrame(animated: false)
-                self?.updateFullscreenStateAndApply(animated: true)
+                // Entering fullscreen hides immediately (no slide); leaving
+                // it animates the dock back in.
+                self?.updateFullscreenStateAndApply(animated: true, animatesEnteringFullscreen: false)
                 // The space change fires during the fullscreen exit animation
                 // while the fullscreen window is still on-screen. Re-check once
                 // the animation has had time to complete.
@@ -591,13 +603,52 @@ final class MainWindow: NSPanel {
         observeChanges { [weak self] in
             _ = DockyPreferences.shared.maximizedWindowBehavior
             _ = DockyPreferences.shared.hidesDuringFullscreen
+            _ = DockyPreferences.shared.fullscreenBehavior
+            self?.applyCollectionBehavior()
             self?.updateFullscreenStateAndApply(animated: true)
         }
         .store(in: &cancellables)
     }
 
     private func applyCollectionBehavior() {
-        collectionBehavior = preferences.windowSpaceBehavior.collectionBehavior(includesFullScreenAuxiliary: true)
+        let joinsFullscreenSpaces: Bool
+        switch preferences.fullscreenBehavior {
+        case .alwaysShow: joinsFullscreenSpaces = true
+        case .neverShow: joinsFullscreenSpaces = false
+        case .revealOnEdge: joinsFullscreenSpaces = isJoinedToFullscreenSpace
+        }
+        collectionBehavior = preferences.windowSpaceBehavior.collectionBehavior(
+            includesFullScreenAuxiliary: joinsFullscreenSpaces
+        )
+    }
+
+    /// Reveal-on-edge: put the panel onto the current fullscreen Space just
+    /// before it slides in. Until now it carried no `.fullScreenAuxiliary`,
+    /// so it was never drawn there, which is what keeps the swipe flash-free.
+    private func joinFullscreenSpaceIfNeeded() {
+        leaveFullscreenSpaceWorkItem?.cancel()
+        leaveFullscreenSpaceWorkItem = nil
+        guard preferences.fullscreenBehavior == .revealOnEdge,
+              isFullscreenActiveOnTargetScreen,
+              !isJoinedToFullscreenSpace
+        else { return }
+        isJoinedToFullscreenSpace = true
+        applyCollectionBehavior()
+        orderFrontRegardless()
+    }
+
+    private func scheduleLeaveFullscreenSpace(immediately: Bool = false) {
+        leaveFullscreenSpaceWorkItem?.cancel()
+        guard isJoinedToFullscreenSpace else { return }
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self, self.visibilityState == .hidden || !self.isFullscreenActiveOnTargetScreen else { return }
+            self.isJoinedToFullscreenSpace = false
+            self.applyCollectionBehavior()
+        }
+        leaveFullscreenSpaceWorkItem = workItem
+        // Wait for the slide-out to finish so the panel doesn't vanish mid-animation.
+        let delay = immediately ? 0 : autohideAnimationDuration + 0.05
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
     }
 
     private func updatePointerScreenMonitoring() {
@@ -785,8 +836,14 @@ final class MainWindow: NSPanel {
         // returning early.
         guard visibilityState != state else { return }
 
+        if state == .visible, fullscreenHidingActive {
+            joinFullscreenSpaceIfNeeded()
+        }
         visibilityState = state
         applyCurrentFrame(animated: animated)
+        if state == .hidden, isJoinedToFullscreenSpace {
+            scheduleLeaveFullscreenSpace(immediately: !animated)
+        }
     }
 
     private func applyCurrentFrame(animated: Bool) {
@@ -1162,14 +1219,18 @@ final class MainWindow: NSPanel {
         }
     }
 
-    private func updateFullscreenStateAndApply(animated: Bool) {
+    private func updateFullscreenStateAndApply(animated: Bool, animatesEnteringFullscreen: Bool = true) {
         let observation = computeContentOverlapStateOnTargetScreen()
         let fullscreenChanged = observation.isFullscreen != isFullscreenActiveOnTargetScreen
         let maximizedChanged = observation.isMaximized != isMaximizedActiveOnTargetScreen
         guard fullscreenChanged || maximizedChanged else { return }
         isFullscreenActiveOnTargetScreen = observation.isFullscreen
         isMaximizedActiveOnTargetScreen = observation.isMaximized
-        applyEffectiveVisibility(animated: animated)
+        if fullscreenChanged, !observation.isFullscreen {
+            scheduleLeaveFullscreenSpace(immediately: true)
+        }
+        let enteringFullscreen = fullscreenChanged && observation.isFullscreen
+        applyEffectiveVisibility(animated: enteringFullscreen ? (animated && animatesEnteringFullscreen) : animated)
     }
 
     private func scheduleFullscreenRecheck() {
@@ -1244,12 +1305,15 @@ final class MainWindow: NSPanel {
             }
         }
 
-        let foundFullscreen = fullscreenCandidate
-            && registryReportsFullscreenWindow(
-                candidatePIDs: fullscreenCandidatePIDs,
-                matching: frame,
-                primaryScreenHeight: primaryScreenHeight
-            )
+        // SkyLight knows the Space type synchronously; the window-list + AX
+        // match is only a fallback for when the SPI can't answer.
+        let foundFullscreen = FullscreenSpaceProbe.currentSpaceIsFullscreen(on: screen)
+            ?? (fullscreenCandidate
+                && registryReportsFullscreenWindow(
+                    candidatePIDs: fullscreenCandidatePIDs,
+                    matching: frame,
+                    primaryScreenHeight: primaryScreenHeight
+                ))
 
         return ContentOverlapObservation(isFullscreen: foundFullscreen, isMaximized: foundMaximized)
     }

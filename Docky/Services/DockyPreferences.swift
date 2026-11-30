@@ -548,6 +548,39 @@ enum MaximizedWindowBehavior: String, CaseIterable, Identifiable {
     }
 }
 
+/// How Docky behaves on a fullscreen Space.
+enum DockFullscreenBehavior: String, CaseIterable, Identifiable {
+    /// Never drawn on fullscreen Spaces. The panel drops
+    /// `.fullScreenAuxiliary`, so the window server never places it there
+    /// and there is nothing to hide, which means no flash during the swipe.
+    case neverShow
+    /// Not drawn on fullscreen Spaces until the pointer dwells at the
+    /// dock's edge; then the panel joins the fullscreen Space on demand.
+    case revealOnEdge
+    /// Stays pinned over fullscreen apps.
+    case alwaysShow
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .neverShow: String(localized: "Never Show")
+        case .revealOnEdge: String(localized: "Reveal on Edge")
+        case .alwaysShow: String(localized: "Always Show")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .neverShow: String(localized: "Docky never appears over fullscreen apps, not even for a frame while you swipe between Spaces.")
+        case .revealOnEdge: String(localized: "Docky stays out of fullscreen Spaces until you dwell at its edge (see Reveal Delay).")
+        case .alwaysShow: String(localized: "Docky stays visible over fullscreen apps.")
+        }
+    }
+
+    var hidesDuringFullscreen: Bool { self != .alwaysShow }
+}
+
 enum DockClipShape: String, CaseIterable, Identifiable {
     case rounded
     case circle
@@ -2006,6 +2039,23 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         didSet {
             guard hidesDuringFullscreen != oldValue else { return }
             defaults.set(hidesDuringFullscreen, forKey: Keys.hidesDuringFullscreen)
+            // Legacy toggle: keep the 3-state option consistent with it.
+            if hidesDuringFullscreen != fullscreenBehavior.hidesDuringFullscreen {
+                fullscreenBehavior = hidesDuringFullscreen ? .neverShow : .alwaysShow
+            }
+        }
+    }
+
+    /// Replaces `hidesDuringFullscreen` with three states. See
+    /// `DockFullscreenBehavior`. `hidesDuringFullscreen` is kept in sync so
+    /// code paths and profiles that still read the bool keep working.
+    var fullscreenBehavior: DockFullscreenBehavior {
+        didSet {
+            guard fullscreenBehavior != oldValue else { return }
+            defaults.set(fullscreenBehavior.rawValue, forKey: Keys.fullscreenBehavior)
+            if hidesDuringFullscreen != fullscreenBehavior.hidesDuringFullscreen {
+                hidesDuringFullscreen = fullscreenBehavior.hidesDuringFullscreen
+            }
         }
     }
 
@@ -3635,6 +3685,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         static let showsRunningApps = "docky.showsRunningApps"
         static let showsMinimizedWindows = "docky.showsMinimizedWindows"
         static let hidesDuringFullscreen = "docky.hidesDuringFullscreen"
+        static let fullscreenBehavior = "docky.fullscreenBehavior"
         static let enablesShelveMode = "docky.enablesShelveMode"
         static let shelveHidesFinder = "docky.shelveHidesFinder"
         static let shelveHidesTrash = "docky.shelveHidesTrash"
@@ -3749,6 +3800,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         static let showsRunningApps = true
         static let showsMinimizedWindows = true
         static let hidesDuringFullscreen = true
+        static let fullscreenBehavior: DockFullscreenBehavior = .neverShow
         static let enablesShelveMode = false
         static let shelveHidesFinder = true
         static let shelveHidesTrash = true
@@ -4026,7 +4078,13 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         self.showsActivePinnedSeparator = storedShowsActivePinnedSeparator ?? DefaultValues.showsActivePinnedSeparator
         self.showsRunningApps = storedShowsRunningApps ?? DefaultValues.showsRunningApps
         self.showsMinimizedWindows = storedShowsMinimizedWindows ?? DefaultValues.showsMinimizedWindows
-        self.hidesDuringFullscreen = (defaults.object(forKey: Keys.hidesDuringFullscreen) as? Bool) ?? DefaultValues.hidesDuringFullscreen
+        // `fullscreenBehavior` is new in this fork; when it has never been
+        // stored, default to Never Show (the zero-flash mode) regardless of
+        // the legacy bool, then derive the bool from it.
+        let resolvedFullscreenBehavior = defaults.string(forKey: Keys.fullscreenBehavior)
+            .flatMap(DockFullscreenBehavior.init(rawValue:)) ?? DefaultValues.fullscreenBehavior
+        self.fullscreenBehavior = resolvedFullscreenBehavior
+        self.hidesDuringFullscreen = resolvedFullscreenBehavior.hidesDuringFullscreen
         self.enablesShelveMode = storedEnablesShelveMode ?? DefaultValues.enablesShelveMode
         self.shelveHidesFinder = storedShelveHidesFinder ?? DefaultValues.shelveHidesFinder
         self.shelveHidesTrash = storedShelveHidesTrash ?? DefaultValues.shelveHidesTrash
@@ -4296,6 +4354,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         autohideWindowDelay = DefaultValues.autohideWindowDelay
         autohideAnimationDuration = DefaultValues.autohideAnimationDuration
         hidesDuringFullscreen = DefaultValues.hidesDuringFullscreen
+        fullscreenBehavior = DefaultValues.fullscreenBehavior
         fullscreenRevealDelay = DefaultValues.fullscreenRevealDelay
         enablesShelveMode = DefaultValues.enablesShelveMode
         shelveHidesFinder = DefaultValues.shelveHidesFinder
@@ -4372,6 +4431,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         showsRunningApps = DefaultValues.showsRunningApps
         showsMinimizedWindows = DefaultValues.showsMinimizedWindows
         hidesDuringFullscreen = DefaultValues.hidesDuringFullscreen
+        fullscreenBehavior = DefaultValues.fullscreenBehavior
         enablesShelveMode = DefaultValues.enablesShelveMode
         shelveHidesFinder = DefaultValues.shelveHidesFinder
         shelveHidesTrash = DefaultValues.shelveHidesTrash

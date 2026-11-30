@@ -208,10 +208,22 @@ struct BehaviorSettingsView: View {
             .disabled(!preferences.autohidesWindow)
 
             VStack(alignment: .leading, spacing: 8) {
-                Toggle("Hide in Fullscreen", isOn: $preferences.hidesDuringFullscreen)
-                    .font(.headline)
+                HStack {
+                    Text("Fullscreen Apps")
+                        .font(.headline)
 
-                Text("When turned off, Docky stays pinned over fullscreen apps. When on, Docky autohides while a fullscreen app is on its display and reveals on edge dwell.")
+                    Spacer()
+
+                    Picker("Fullscreen Apps", selection: $preferences.fullscreenBehavior) {
+                        ForEach(DockFullscreenBehavior.allCases) { behavior in
+                            Text(behavior.title).tag(behavior)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+
+                Text(preferences.fullscreenBehavior.detail)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -237,7 +249,7 @@ struct BehaviorSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 4)
-            .disabled(!preferences.hidesDuringFullscreen)
+            .disabled(preferences.fullscreenBehavior != .revealOnEdge)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
