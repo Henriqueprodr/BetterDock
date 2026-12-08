@@ -10,3 +10,6 @@ DerivedData/
 # Python
 __pycache__/
 *.pyc
+
+# Google OAuth Desktop client for the Nudge engine (contains a client secret)
+Docky/Nudge/GoogleOAuthClient.json
