@@ -43,8 +43,9 @@ final class ApplicationInstallService {
         return false
     }
 
+    /// Runs against a data-folder override (the demo copy, dev runs) stay where they are.
     private var needsToMoveToApplications: Bool {
-        !isRunningFromApplicationsDirectory
+        AppIdentity.dataDirectoryOverride == nil && !isRunningFromApplicationsDirectory
     }
 
     private var currentBundlePath: String {
