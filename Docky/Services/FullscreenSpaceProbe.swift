@@ -21,6 +21,23 @@ enum FullscreenSpaceProbe {
     /// when the SPI is unavailable or the display couldn't be matched, in
     /// which case callers fall back to window-frame heuristics.
     static func currentSpaceIsFullscreen(on screen: NSScreen) -> Bool? {
+        guard let display = managedDisplay(for: screen),
+              let currentSpace = display["Current Space"] as? [String: Any],
+              let type = (currentSpace["type"] as? NSNumber)?.intValue
+        else {
+            return nil
+        }
+        return type == fullscreenSpaceType
+    }
+
+    /// How many regular desktops (not fullscreen Spaces) `screen`'s display
+    /// has, or nil when SkyLight doesn't answer.
+    static func desktopCount(on screen: NSScreen) -> Int? {
+        guard let spaces = managedDisplay(for: screen)?["Spaces"] as? [[String: Any]] else { return nil }
+        return spaces.filter { ($0["type"] as? NSNumber)?.intValue == 0 }.count
+    }
+
+    private static func managedDisplay(for screen: NSScreen) -> [String: Any]? {
         guard let unmanaged = CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) else { return nil }
         guard let displays = unmanaged.takeRetainedValue() as? [[String: Any]], !displays.isEmpty else {
             return nil
@@ -29,17 +46,9 @@ enum FullscreenSpaceProbe {
         let identifier = displayUUIDString(for: screen)
         // With "Displays have separate Spaces" off there is a single entry
         // named "Main" that covers every display.
-        let match = displays.first { ($0["Display Identifier"] as? String) == identifier }
+        return displays.first { ($0["Display Identifier"] as? String) == identifier }
             ?? (displays.count == 1 ? displays.first : nil)
             ?? displays.first { ($0["Display Identifier"] as? String) == "Main" }
-
-        guard let match,
-              let currentSpace = match["Current Space"] as? [String: Any],
-              let type = (currentSpace["type"] as? NSNumber)?.intValue
-        else {
-            return nil
-        }
-        return type == fullscreenSpaceType
     }
 
     private static func displayUUIDString(for screen: NSScreen) -> String? {

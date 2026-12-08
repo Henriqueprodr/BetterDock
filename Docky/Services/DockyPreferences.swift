@@ -625,6 +625,39 @@ enum DockFullscreenBehavior: String, CaseIterable, Identifiable {
     var hidesDuringFullscreen: Bool { self != .alwaysShow }
 }
 
+/// Easing curve for the autohide slide (show and hide). Duration comes
+/// from `autohideAnimationDuration`.
+enum DockRevealCurve: String, CaseIterable, Identifiable {
+    /// Constant speed: the most mechanical, quickest-feeling slide.
+    case snappy
+    /// Ease in and out, the original curve.
+    case standard
+    /// Fast start with a long deceleration into place, like the macOS Dock.
+    case smooth
+    /// Slow start and a long, soft settle.
+    case gentle
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .snappy: String(localized: "Snappy")
+        case .standard: String(localized: "Standard")
+        case .smooth: String(localized: "Smooth")
+        case .gentle: String(localized: "Gentle")
+        }
+    }
+
+    var timingFunction: CAMediaTimingFunction {
+        switch self {
+        case .snappy: CAMediaTimingFunction(name: .linear)
+        case .standard: CAMediaTimingFunction(name: .easeInEaseOut)
+        case .smooth: CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
+        case .gentle: CAMediaTimingFunction(controlPoints: 0.45, 0, 0.15, 1)
+        }
+    }
+}
+
 enum DockClipShape: String, CaseIterable, Identifiable {
     case rounded
     case circle
@@ -1907,6 +1940,14 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    /// Easing curve for the autohide slide.
+    var revealCurve: DockRevealCurve {
+        didSet {
+            guard revealCurve != oldValue else { return }
+            defaults.set(revealCurve.rawValue, forKey: Keys.revealCurve)
+        }
+    }
+
     /// How Docky reacts to a maximized (visibleFrame-sized, non-fullscreen)
     /// window on its target screen.
     var maximizedWindowBehavior: MaximizedWindowBehavior {
@@ -2150,7 +2191,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
 
     /// Hides the profile switcher strip even when more than one profile
     /// exists. When `false` (default), the strip still hides itself
-    /// automatically while only the "Default" profile is around;
+    /// automatically while only the "Everyday" profile is around;
     /// `ProfileSwitcherWindowController` observes both this flag and
     /// the live profile count to drive show/hide.
     var hidesProfileStrip: Bool {
@@ -3720,6 +3761,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         static let opensAtLogin = "docky.opensAtLogin"
         static let autohideWindowDelay = "docky.autohideWindowDelay"
         static let autohideAnimationDuration = "docky.autohideAnimationDuration"
+        static let revealCurve = "docky.revealCurve"
         static let fullscreenRevealDelay = "docky.fullscreenRevealDelay"
         static let windowPreviewHoverDelay = "docky.windowPreviewHoverDelay"
         static let windowPreviewLayout = "docky.windowPreviewLayout"
@@ -3840,6 +3882,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         static let opensAtLogin = true
         static let autohideWindowDelay: TimeInterval = 0.5
         static let autohideAnimationDuration: TimeInterval = 0.22
+        static let revealCurve: DockRevealCurve = .standard
         static let fullscreenRevealDelay: TimeInterval = 0.5
         static let windowPreviewHoverDelay: TimeInterval = 1.0
         static let windowPreviewLayout: WindowSwitcherLayout = .auto
@@ -4123,6 +4166,8 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         self.opensAtLogin = storedOpensAtLogin ?? LaunchAtLoginService.shared.isEnabled
         self.autohideWindowDelay = max(storedAutohideWindowDelay ?? DefaultValues.autohideWindowDelay, 0)
         self.autohideAnimationDuration = min(max(storedAutohideAnimationDuration ?? DefaultValues.autohideAnimationDuration, 0), 1)
+        self.revealCurve = defaults.string(forKey: Keys.revealCurve)
+            .flatMap(DockRevealCurve.init(rawValue:)) ?? DefaultValues.revealCurve
         self.fullscreenRevealDelay = max(storedFullscreenRevealDelay ?? DefaultValues.fullscreenRevealDelay, 0)
         self.windowPreviewHoverDelay = max(storedWindowPreviewHoverDelay ?? DefaultValues.windowPreviewHoverDelay, 0)
         self.windowPreviewLayout = storedWindowPreviewLayout.flatMap(WindowSwitcherLayout.init(rawValue:)) ?? DefaultValues.windowPreviewLayout
@@ -4415,6 +4460,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         folderBadgePreviewStyle = DefaultValues.folderBadgePreviewStyle
         autohideWindowDelay = DefaultValues.autohideWindowDelay
         autohideAnimationDuration = DefaultValues.autohideAnimationDuration
+        revealCurve = DefaultValues.revealCurve
         hidesDuringFullscreen = DefaultValues.hidesDuringFullscreen
         fullscreenBehavior = DefaultValues.fullscreenBehavior
         fullscreenRevealDelay = DefaultValues.fullscreenRevealDelay
@@ -4478,6 +4524,7 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         opensAtLogin = DefaultValues.opensAtLogin
         autohideWindowDelay = DefaultValues.autohideWindowDelay
         autohideAnimationDuration = DefaultValues.autohideAnimationDuration
+        revealCurve = DefaultValues.revealCurve
         fullscreenRevealDelay = DefaultValues.fullscreenRevealDelay
         windowPreviewHoverDelay = DefaultValues.windowPreviewHoverDelay
         windowPreviewLayout = DefaultValues.windowPreviewLayout

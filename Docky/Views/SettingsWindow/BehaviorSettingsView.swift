@@ -150,6 +150,15 @@ struct BehaviorSettingsView: View {
         }
     }
 
+    /// Whether anything can slide Docky off screen: autohide itself, or
+    /// hiding for maximized windows / fullscreen apps. The slide duration
+    /// and curve apply to all of them.
+    private var slidesOffScreen: Bool {
+        preferences.autohidesWindow
+            || preferences.maximizedWindowBehavior == .hideDocky
+            || preferences.fullscreenBehavior == .revealOnEdge
+    }
+
     @ViewBuilder
     private var visibilitySection: some View {
         Section {
@@ -205,7 +214,30 @@ struct BehaviorSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 4)
-            .disabled(!preferences.autohidesWindow)
+            .disabled(!slidesOffScreen)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Reveal Animation")
+                        .font(.headline)
+
+                    Spacer()
+
+                    Picker("Reveal Animation", selection: $preferences.revealCurve) {
+                        ForEach(DockRevealCurve.allCases) { curve in
+                            Text(curve.title).tag(curve)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+
+                Text("How smoothly Docky eases in and out as it slides. Smooth starts quickly and settles gently, like the macOS Dock; Snappy moves at a constant speed.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 4)
+            .disabled(!slidesOffScreen)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {

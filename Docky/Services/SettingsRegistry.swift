@@ -217,6 +217,8 @@ final class SettingsRegistry {
                get: { prefs.autohideWindowDelay }, set: { prefs.autohideWindowDelay = $0 })
         number("autohideAnimation", "Hide/show animation seconds", range: 0...1,
                get: { prefs.autohideAnimationDuration }, set: { prefs.autohideAnimationDuration = $0 })
+        choice("revealCurve", "Hide/show animation easing", DockRevealCurve.self,
+               get: { prefs.revealCurve }, set: { prefs.revealCurve = $0 })
         choice("fullscreen", "Behavior on fullscreen apps", DockFullscreenBehavior.self,
                get: { prefs.fullscreenBehavior }, set: { prefs.fullscreenBehavior = $0 })
         number("fullscreenRevealDelay", "Edge dwell before revealing over fullscreen apps", range: 0...2,

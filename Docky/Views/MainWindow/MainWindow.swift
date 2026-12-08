@@ -7,6 +7,7 @@
 
 import AppKit
 import Combine
+import OSLog
 import SwiftUI
 
 final class MainWindowContainerView: NSView {
@@ -108,7 +109,7 @@ final class MainWindowContainerView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
-        (window as? MainWindow)?.pointerDidEnterWindow()
+        (window as? MainWindow)?.pointerDidEnterWindow(fromTrackingArea: true)
         forwardMagnificationPointer(atWindowPoint: event.locationInWindow)
         startPointerPolling()
     }
@@ -235,13 +236,21 @@ final class MainWindow: NSPanel {
 
     override var level: NSWindow.Level { get { .mainMenu } set {} }
 
+    /// Posted with the dock window as `object` whenever autohide slides it
+    /// on or off screen. Companion windows that follow the dock's frame use
+    /// it to stop hit-testing while the dock is parked off screen.
+    static let visibilityDidChangeNotification = Notification.Name("MainWindow.visibilityDidChange")
+
+    /// False while autohide has the dock parked (or sliding) off screen.
+    var isDockRevealed: Bool { visibilityState == .visible }
+
     private enum VisibilityState {
         case visible
         case hidden
     }
 
     private let backgroundBlurRadius = 10
-    private let revealTriggerThickness: CGFloat = 2
+    private let revealTriggerThickness: CGFloat = 1
     private let tileMutationAnimationDuration: TimeInterval = 0.18
     private let dockSettings = DockSettingsService.shared
     private let preferences = DockyPreferences.shared
@@ -253,6 +262,11 @@ final class MainWindow: NSPanel {
     private var hideWorkItem: DispatchWorkItem?
     private var fullscreenRecheckWorkItem: DispatchWorkItem?
     private var fullscreenRevealWorkItem: DispatchWorkItem?
+    private var pendingRevealConfirmation: DispatchWorkItem?
+    /// How long a "the window Docky hid for is gone" reading must hold
+    /// before the dock slides back in. Covers the transient state during a
+    /// Space swipe.
+    private let revealConfirmationDelay: TimeInterval = 0.4
     private var globalPointerMonitor: Any?
     private var localPointerMonitor: Any?
     private var globalDragRevealMonitor: Any?
@@ -271,13 +285,54 @@ final class MainWindow: NSPanel {
     /// Space. Cleared once it slides away again.
     private var isJoinedToFullscreenSpace = false
     private var leaveFullscreenSpaceWorkItem: DispatchWorkItem?
+    private var earlyHideRestoreWorkItem: DispatchWorkItem?
+    /// Transparent because the app being activated is fullscreen; the Space
+    /// change that follows parks the dock (see `hideEarlyIfActivatingFullscreenApp`).
+    private var isHiddenAheadOfFullscreen = false
 
-    /// Only Reveal-on-edge needs to "hide" on a fullscreen Space. In Never
-    /// Show the panel isn't on fullscreen Spaces at all, so treating
-    /// fullscreen as an overlap would just make it slide back in every
-    /// time you return to a desktop.
+    private static let fullscreenLog = Logger(subsystem: "gt.quintero.Docky", category: "Fullscreen")
+
+    /// A `.canJoinAllSpaces` panel is drawn on fullscreen Spaces too, with
+    /// or without `.fullScreenAuxiliary`, and it stays put while a Space
+    /// switch slides the screen, so it shows over the incoming fullscreen
+    /// app until Docky hides it. With a single desktop there is nothing to
+    /// join all Spaces for: the panel lives on that desktop instead and
+    /// slides away with it, like the macOS Dock. Reveal on Edge brings it
+    /// onto a fullscreen Space on demand. With several desktops it stays on
+    /// all of them and hides as early as it can.
+    private(set) var followsActiveDesktop = false
+    /// SkyLight's answer at the last Space change.
+    private var activeSpaceIsDesktop = false
+    /// Following the desktop: the panel was last put on a fullscreen Space
+    /// (revealed there, or Docky launched there) rather than the desktop.
+    private var panelIsOnFullscreenSpace = false
+
+    /// Docky has to park itself to stay off a fullscreen Space: always for
+    /// Reveal on Edge, and for Never Show when the panel is on every Space.
+    /// Following the desktop, Never Show needs nothing unless the panel
+    /// actually is on this Space (e.g. Docky launched there).
     private var fullscreenHidingActive: Bool {
-        isFullscreenActiveOnTargetScreen && preferences.fullscreenBehavior == .revealOnEdge
+        guard isFullscreenActiveOnTargetScreen else { return false }
+        switch preferences.fullscreenBehavior {
+        case .revealOnEdge: return true
+        case .neverShow: return !followsActiveDesktop || panelIsOnFullscreenSpace
+        case .alwaysShow: return false
+        }
+    }
+
+    /// Following the desktop, a dock hidden only because a fullscreen Space
+    /// is active keeps its frame: the panel isn't on that Space, so nothing
+    /// shows, and it's already in place when you swipe back.
+    private var keepsFrameOnDesktop: Bool {
+        followsActiveDesktop
+            && isFullscreenActiveOnTargetScreen
+            && !isJoinedToFullscreenSpace
+            && !panelIsOnFullscreenSpace
+            // Away on a fullscreen Space, or just back on the desktop before
+            // the fullscreen state catches up (no park-and-slide-in then).
+            && (!isOnActiveSpace || activeSpaceIsDesktop)
+            && !preferences.autohidesWindow
+            && !(isMaximizedActiveOnTargetScreen && preferences.maximizedWindowBehavior == .hideDocky)
     }
 
     private var effectivelyAutohides: Bool {
@@ -395,6 +450,9 @@ final class MainWindow: NSPanel {
         // chain even though this panel never becomes key.
         acceptsMouseMovedEvents = true
         applyCollectionBehavior()
+        let launchedOnFullscreenSpace = targetScreen().flatMap(FullscreenSpaceProbe.currentSpaceIsFullscreen(on:))
+        activeSpaceIsDesktop = launchedOnFullscreenSpace == false
+        panelIsOnFullscreenSpace = launchedOnFullscreenSpace == true
         observeFrameInputs()
         observeScreenAndSpaceInputs()
         observeWindowPlacementInputs()
@@ -432,6 +490,9 @@ final class MainWindow: NSPanel {
     }
 
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        if isFullscreenActiveOnTargetScreen {
+            Self.fullscreenLog.debug("order(\(place.rawValue)) during fullscreen")
+        }
         super.order(place, relativeTo: otherWin)
         applyBackgroundBlur()
     }
@@ -456,6 +517,8 @@ final class MainWindow: NSPanel {
         // `@Published` projections are merged via Combine below.
         let layoutSignals: [AnyPublisher<Void, Never>] = [
             editMode.$paletteDrag.map { _ in () }.eraseToAnyPublisher(),
+            // Edit mode brings back an empty section's trailing divider.
+            editMode.$isActive.map { _ in () }.eraseToAnyPublisher(),
             editMode.$paletteDropDestination.map { _ in () }.eraseToAnyPublisher(),
             DockDragService.shared.$kind.map { _ in () }.eraseToAnyPublisher(),
             DockDragService.shared.$documentTargetTileID.map { _ in () }.eraseToAnyPublisher(),
@@ -531,6 +594,7 @@ final class MainWindow: NSPanel {
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
+                self?.applyCollectionBehavior()
                 self?.applyCurrentFrame(animated: false)
                 self?.updateFullscreenStateAndApply(animated: false)
             }
@@ -538,27 +602,101 @@ final class MainWindow: NSPanel {
 
         let workspaceCenter = NSWorkspace.shared.notificationCenter
 
+        // Both are posted on the main thread. Handled inline rather than
+        // hopped to the next main-queue turn: by then the other observers'
+        // work (tiles, modes, the classifier) has run and the dock sat on
+        // the fullscreen Space for a couple hundred milliseconds.
         workspaceCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
-            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.applyCurrentFrame(animated: false)
+                guard let self else { return }
+                let isFullscreen = self.targetScreen().flatMap(FullscreenSpaceProbe.currentSpaceIsFullscreen(on:))
+                self.activeSpaceIsDesktop = isFullscreen == false
+                if self.isOnActiveSpace, let isFullscreen {
+                    self.panelIsOnFullscreenSpace = isFullscreen
+                }
+                Self.fullscreenLog.debug("space changed: fullscreen=\(String(describing: isFullscreen), privacy: .public) onActiveSpace=\(self.isOnActiveSpace) visible=\(self.isVisible) state=\(String(describing: self.visibilityState), privacy: .public)")
+                // Desk count may have changed (a desktop added in Mission Control).
+                self.applyCollectionBehavior()
+                if isFullscreen == false {
+                    self.leaveFullscreenSpaceNow()
+                }
+                self.followActiveDesktopIfNeeded(spaceIsFullscreen: isFullscreen)
+                self.applyCurrentFrame(animated: false)
                 // Entering fullscreen hides immediately (no slide); leaving
                 // it animates the dock back in.
-                self?.updateFullscreenStateAndApply(animated: true, animatesEnteringFullscreen: false)
+                self.updateFullscreenStateAndApply(animated: true)
                 // The space change fires during the fullscreen exit animation
                 // while the fullscreen window is still on-screen. Re-check once
                 // the animation has had time to complete.
-                self?.scheduleFullscreenRecheck()
+                self.scheduleFullscreenRecheck()
             }
             .store(in: &cancellables)
 
         workspaceCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.updateFullscreenStateAndApply(animated: true)
-                self?.scheduleFullscreenRecheck()
+            .sink { [weak self] note in
+                guard let self else { return }
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                self.hideEarlyIfActivatingFullscreenApp(app)
+                self.updateFullscreenStateAndApply(animated: true)
+                self.scheduleFullscreenRecheck()
             }
             .store(in: &cancellables)
+    }
+
+    /// On every Space at once, the panel is drawn over the slide into a
+    /// fullscreen Space. Activation (a dock click, ⌘-Tab) is posted as the
+    /// slide starts, well before the Space changes, so if the app being
+    /// activated is showing a fullscreen window on this screen, go
+    /// transparent right away. The Space change then parks it as usual.
+    private func hideEarlyIfActivatingFullscreenApp(_ app: NSRunningApplication?) {
+        guard !followsActiveDesktop,
+              preferences.fullscreenBehavior != .alwaysShow,
+              visibilityState == .visible,
+              !isFullscreenActiveOnTargetScreen,
+              let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              let screen = targetScreen(),
+              Self.focusedWindowIsFullscreen(pid: app.processIdentifier, on: screen)
+        else { return }
+        Self.fullscreenLog.debug("hiding early for fullscreen \(app.localizedName ?? "?", privacy: .public)")
+        isHiddenAheadOfFullscreen = true
+        alphaValue = 0
+        // If no fullscreen Space follows (the app left fullscreen in the
+        // meantime), come back.
+        earlyHideRestoreWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self, self.isHiddenAheadOfFullscreen else { return }
+            self.isHiddenAheadOfFullscreen = false
+            self.alphaValue = self.targetAlpha(forFrame: self.frame)
+        }
+        earlyHideRestoreWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: workItem)
+    }
+
+    private static func focusedWindowIsFullscreen(pid: pid_t, on screen: NSScreen) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var windowValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &windowValue) == .success,
+              let windowValue, CFGetTypeID(windowValue) == AXUIElementGetTypeID()
+        else { return false }
+        let window = windowValue as! AXUIElement
+
+        var fullscreenValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, "AXFullScreen" as CFString, &fullscreenValue) == .success,
+              (fullscreenValue as? Bool) == true
+        else { return false }
+
+        // AX positions are top-left based, from the primary display's top.
+        var positionValue: CFTypeRef?
+        var position = CGPoint.zero
+        guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &positionValue) == .success,
+              let positionValue, CFGetTypeID(positionValue) == AXValueGetTypeID(),
+              AXValueGetValue(positionValue as! AXValue, .cgPoint, &position),
+              let primaryHeight = NSScreen.screens.first?.frame.height
+        else { return true }
+        let point = CGPoint(x: position.x + 1, y: primaryHeight - position.y - 1)
+        return screen.frame.contains(point)
     }
 
     private func observeWindowPlacementInputs() {
@@ -623,30 +761,87 @@ final class MainWindow: NSPanel {
     }
 
     private func applyCollectionBehavior() {
+        let follows = preferences.windowSpaceBehavior == .allSpaces
+            && preferences.fullscreenBehavior != .alwaysShow
+            && targetScreen().flatMap(FullscreenSpaceProbe.desktopCount(on:)) == 1
+        let followingChanged = follows != followsActiveDesktop
+        followsActiveDesktop = follows
+
         let joinsFullscreenSpaces: Bool
         switch preferences.fullscreenBehavior {
         case .alwaysShow: joinsFullscreenSpaces = true
         case .neverShow: joinsFullscreenSpaces = false
         case .revealOnEdge: joinsFullscreenSpaces = isJoinedToFullscreenSpace
         }
-        collectionBehavior = preferences.windowSpaceBehavior.collectionBehavior(
-            includesFullScreenAuxiliary: joinsFullscreenSpaces
-        )
+        if follows {
+            // Lives on one Space and moves to the active one when ordered
+            // front (see `followActiveDesktopIfNeeded`).
+            var behavior = DockWindowSpaceBehavior.activeSpace.collectionBehavior(includesFullScreenAuxiliary: false)
+            if joinsFullscreenSpaces { behavior.insert(.fullScreenAuxiliary) }
+            collectionBehavior = behavior
+        } else {
+            collectionBehavior = preferences.windowSpaceBehavior.collectionBehavior(
+                includesFullScreenAuxiliary: joinsFullscreenSpaces
+            )
+        }
+
+        if followingChanged {
+            Self.fullscreenLog.debug("follows active desktop: \(follows)")
+            if hasResolvedInitialFrame {
+                if follows, isVisible {
+                    orderFrontRegardless()
+                    panelIsOnFullscreenSpace = !activeSpaceIsDesktop
+                }
+                // Kept frames depend on this; re-place without a slide.
+                applyCurrentFrame(animated: false)
+            }
+        }
+    }
+
+    /// Following the desktop, the panel stays on the Space it was last
+    /// ordered onto. Back on a desktop, bring it over (from the fullscreen
+    /// Space it was revealed on, or from wherever Docky launched).
+    private func followActiveDesktopIfNeeded(spaceIsFullscreen: Bool?) {
+        guard followsActiveDesktop, spaceIsFullscreen == false, isVisible, !isOnActiveSpace else { return }
+        Self.fullscreenLog.debug("moving panel to the active desktop")
+        orderFrontRegardless()
+        panelIsOnFullscreenSpace = false
     }
 
     /// Reveal-on-edge: put the panel onto the current fullscreen Space just
-    /// before it slides in. Until now it carried no `.fullScreenAuxiliary`,
-    /// so it was never drawn there, which is what keeps the swipe flash-free.
+    /// before it slides in. Following the desktop, that also moves it here,
+    /// parked off the edge first so it slides in rather than popping up.
     private func joinFullscreenSpaceIfNeeded() {
         leaveFullscreenSpaceWorkItem?.cancel()
         leaveFullscreenSpaceWorkItem = nil
         guard preferences.fullscreenBehavior == .revealOnEdge,
               isFullscreenActiveOnTargetScreen,
-              !isJoinedToFullscreenSpace
+              let screen = targetScreen(),
+              FullscreenSpaceProbe.currentSpaceIsFullscreen(on: screen) != false
         else { return }
+        let needsMove = followsActiveDesktop && !isOnActiveSpace
+        guard !isJoinedToFullscreenSpace || needsMove else { return }
         isJoinedToFullscreenSpace = true
+        if needsMove {
+            // Still `.hidden` here, and joined, so this parks it.
+            applyCurrentFrame(animated: false)
+        }
         applyCollectionBehavior()
         orderFrontRegardless()
+        if followsActiveDesktop { panelIsOnFullscreenSpace = true }
+        Self.fullscreenLog.debug("joined fullscreen Space (moved: \(needsMove))")
+    }
+
+    /// Leaves the fullscreen Space at once (no work item) when the active
+    /// Space is a desktop, so the panel can't carry `.fullScreenAuxiliary`
+    /// into the next fullscreen Space.
+    private func leaveFullscreenSpaceNow() {
+        leaveFullscreenSpaceWorkItem?.cancel()
+        leaveFullscreenSpaceWorkItem = nil
+        guard isJoinedToFullscreenSpace else { return }
+        isJoinedToFullscreenSpace = false
+        applyCollectionBehavior()
+        Self.fullscreenLog.debug("left fullscreen Space")
     }
 
     private func scheduleLeaveFullscreenSpace(immediately: Bool = false) {
@@ -733,7 +928,17 @@ final class MainWindow: NSPanel {
         }
     }
 
-    func pointerDidEnterWindow() {
+    func pointerDidEnterWindow(fromTrackingArea: Bool = false) {
+        // While hidden, only the screen-edge trigger may reveal the dock,
+        // like the macOS Dock. The tracking area also fires when the
+        // sliding panel passes under a still cursor near the edge; that
+        // must not count as reaching the edge.
+        if fromTrackingArea,
+           effectivelyAutohides,
+           !pointerIsOverDock(NSEvent.mouseLocation) {
+            return
+        }
+
         isPointerInsideWindow = true
         hideWorkItem?.cancel()
 
@@ -776,13 +981,39 @@ final class MainWindow: NSPanel {
     private func syncPointerPresence() {
         guard effectivelyAutohides else { return }
 
-        let location = NSEvent.mouseLocation
-        let containsPointer = frame.contains(location) || revealTriggerZone.contains(location)
+        let containsPointer = pointerIsOverDock(NSEvent.mouseLocation)
         if containsPointer, !isPointerInsideWindow {
             pointerDidEnterWindow()
         } else if !containsPointer, isPointerInsideWindow {
             pointerDidExitWindow()
         }
+    }
+
+    /// Where the pointer counts as being "on" the dock for autohide.
+    ///
+    /// Hidden (including mid-slide): only the edge trigger, so a cursor that
+    /// drifts back toward the edge while the panel slides away doesn't pull
+    /// it straight back up. Visible: the window, but only as far along the
+    /// edge as the dock itself reaches. A horizontal window spans the whole
+    /// screen width, and its transparent sides shouldn't keep the dock up.
+    private func pointerIsOverDock(_ location: CGPoint) -> Bool {
+        if revealTriggerZone.contains(location) {
+            return true
+        }
+        guard visibilityState == .visible else { return false }
+
+        var region = frame
+        if revealTriggerZone.width > 0, revealTriggerZone.height > 0 {
+            let position = preferences.windowPosition.resolved(systemOrientation: dockSettings.orientation)
+            if position.isVertical {
+                region.origin.y = revealTriggerZone.minY
+                region.size.height = revealTriggerZone.height
+            } else {
+                region.origin.x = revealTriggerZone.minX
+                region.size.width = revealTriggerZone.width
+            }
+        }
+        return region.contains(location)
     }
 
     func beginInteraction() {
@@ -847,12 +1078,23 @@ final class MainWindow: NSPanel {
         // the frame through their own observers, so nothing is lost by
         // returning early.
         guard visibilityState != state else { return }
+        // Never Show: parked on this fullscreen Space, nothing reveals it.
+        if state == .visible, fullscreenHidingActive, preferences.fullscreenBehavior == .neverShow {
+            return
+        }
 
         if state == .visible, fullscreenHidingActive {
             joinFullscreenSpaceIfNeeded()
         }
         visibilityState = state
+        if isHiddenAheadOfFullscreen {
+            isHiddenAheadOfFullscreen = false
+            earlyHideRestoreWorkItem?.cancel()
+            earlyHideRestoreWorkItem = nil
+        }
+        Self.fullscreenLog.debug("visibility -> \(String(describing: state), privacy: .public) animated=\(animated) fullscreen=\(self.isFullscreenActiveOnTargetScreen) joined=\(self.isJoinedToFullscreenSpace) keepsFrame=\(self.keepsFrameOnDesktop)")
         applyCurrentFrame(animated: animated)
+        NotificationCenter.default.post(name: Self.visibilityDidChangeNotification, object: self)
         if state == .hidden, isJoinedToFullscreenSpace {
             scheduleLeaveFullscreenSpace(immediately: !animated)
         }
@@ -909,7 +1151,11 @@ final class MainWindow: NSPanel {
             paletteDrag: editMode.paletteDrag,
             paletteDropDestination: editMode.paletteDropDestination,
             externalAppDropPreview: externalAppDropPreview,
-            externalFolderDropPreview: externalFolderDropPreview
+            externalFolderDropPreview: externalFolderDropPreview,
+            keepsEmptyTrailingDivider: TileContainerView.keepsEmptyTrailingDivider(
+                editModeActive: editMode.isActive,
+                isDragging: DockDragService.shared.kind != nil || editMode.paletteDrag != nil
+            )
         )
         let naturalContentSize = TileContainerView.contentSize(
             tiles: sizingTiles,
@@ -1017,11 +1263,16 @@ final class MainWindow: NSPanel {
             in: layoutBounds,
             size: size,
             position: position,
-            visibilityState: visibilityState
+            visibilityState: keepsFrameOnDesktop ? .visible : visibilityState
         )
 
         let restFrame = CGRect(origin: origin, size: size)
-        revealTriggerZone = makeRevealTriggerZone(in: layoutBounds, frame: restFrame, position: position)
+        revealTriggerZone = makeRevealTriggerZone(
+            in: layoutBounds,
+            frame: restFrame,
+            chromeAxisLength: displayedChromeAxisLength,
+            position: position
+        )
 
         // The window can stop short of the screen edge along the dock's
         // axis: a vertical window is only as long as the dock, and a
@@ -1062,6 +1313,17 @@ final class MainWindow: NSPanel {
         let targetAlpha = targetAlpha(forFrame: frame)
 
         guard shouldAnimate else {
+            if hasResolvedInitialFrame {
+                // A plain setFrame doesn't stop a slide the animator is
+                // still running: it carries on from its interpolated frame
+                // (the dock snapped off screen, then slid back into view and
+                // out again). A zero-length animation replaces it.
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    animator().setFrame(frame, display: true)
+                    animator().alphaValue = targetAlpha
+                }
+            }
             setFrame(frame, display: true, animate: false)
             revealAfterInitialFrameIfNeeded()
             if hasResolvedInitialFrame { alphaValue = targetAlpha }
@@ -1070,7 +1332,12 @@ final class MainWindow: NSPanel {
 
         NSAnimationContext.runAnimationGroup { context in
             context.duration = duration ?? autohideAnimationDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            // Explicit durations are layout changes (tiles added/removed),
+            // which keep the neutral curve; the autohide slide uses the
+            // user's reveal curve.
+            context.timingFunction = duration == nil
+                ? preferences.revealCurve.timingFunction
+                : CAMediaTimingFunction(name: .easeInEaseOut)
             animator().setFrame(frame, display: true)
             if alphaValue != targetAlpha {
                 animator().alphaValue = targetAlpha
@@ -1082,6 +1349,7 @@ final class MainWindow: NSPanel {
     /// display is arranged on that side, the parked panel would show up on
     /// it (#47), so it fades out as it slides away instead.
     private func targetAlpha(forFrame frame: CGRect) -> CGFloat {
+        if isHiddenAheadOfFullscreen { return 0 }
         guard visibilityState == .hidden else { return 1 }
         let home = targetScreen()?.frame
         let landsOnOtherDisplay = NSScreen.screens.contains { screen in
@@ -1216,23 +1484,33 @@ final class MainWindow: NSPanel {
         }
     }
 
+    /// The strip along the screen edge that reveals a hidden dock. It only
+    /// spans the dock itself (the chrome, centered in the window), not the
+    /// whole edge: a horizontal window is as wide as the screen, so the
+    /// cursor at the bottom corner, far from the dock, must not count.
     private func makeRevealTriggerZone(
         in screenBounds: CGRect,
         frame: CGRect,
+        chromeAxisLength: CGFloat,
         position: ResolvedDockWindowPosition
     ) -> CGRect {
         let thickness = revealTriggerThickness
+        // The zone also reaches one point past the edge: a cursor pinned to
+        // the top/right edge can report exactly `maxY`/`maxX`, which a
+        // half-open rect ending at the edge would never contain.
+        let overhang: CGFloat = 1
 
-        switch position {
-        case .top:
-            return CGRect(x: frame.minX, y: screenBounds.maxY - thickness, width: frame.width, height: thickness)
-        case .bottom:
-            return CGRect(x: frame.minX, y: screenBounds.minY, width: frame.width, height: thickness)
-        case .left:
-            return CGRect(x: screenBounds.minX, y: frame.minY, width: thickness, height: frame.height)
-        case .right:
-            return CGRect(x: screenBounds.maxX - thickness, y: frame.minY, width: thickness, height: frame.height)
+        if position.isVertical {
+            let length = chromeAxisLength > 0 ? min(chromeAxisLength, frame.height) : frame.height
+            let minY = frame.midY - length / 2
+            let x = position == .left ? screenBounds.minX - overhang : screenBounds.maxX - thickness
+            return CGRect(x: x, y: minY, width: thickness + overhang, height: length)
         }
+
+        let length = chromeAxisLength > 0 ? min(chromeAxisLength, frame.width) : frame.width
+        let minX = frame.midX - length / 2
+        let y = position == .bottom ? screenBounds.minY - overhang : screenBounds.maxY - thickness
+        return CGRect(x: minX, y: y, width: length, height: thickness + overhang)
     }
 
     private func targetScreen() -> NSScreen? {
@@ -1248,18 +1526,71 @@ final class MainWindow: NSPanel {
         }
     }
 
-    private func updateFullscreenStateAndApply(animated: Bool, animatesEnteringFullscreen: Bool = true) {
-        let observation = computeContentOverlapStateOnTargetScreen()
+    private func updateFullscreenStateAndApply(animated: Bool, confirmingReveal: Bool = false) {
+        var observation = computeContentOverlapStateOnTargetScreen()
+        // When Docky isn't drawn on the fullscreen Space (Never Show, or the
+        // panel staying on the desktop), what's maximized there is
+        // irrelevant. Keep the verdict from the desktop we came from:
+        // otherwise the dock "unhides" while you're in the fullscreen app and
+        // flashes on that desktop as you swipe back, before the maximized
+        // window is detected again.
+        if observation.isFullscreen,
+           preferences.fullscreenBehavior == .neverShow || followsActiveDesktop {
+            observation.isMaximized = isMaximizedActiveOnTargetScreen
+        }
         let fullscreenChanged = observation.isFullscreen != isFullscreenActiveOnTargetScreen
         let maximizedChanged = observation.isMaximized != isMaximizedActiveOnTargetScreen
-        guard fullscreenChanged || maximizedChanged else { return }
+        guard fullscreenChanged || maximizedChanged else {
+            pendingRevealConfirmation?.cancel()
+            pendingRevealConfirmation = nil
+            return
+        }
+
+        let wasHidingForContent = isContentOverlapActive && !preferences.autohidesWindow
+        let previousFullscreen = isFullscreenActiveOnTargetScreen
+        let previousMaximized = isMaximizedActiveOnTargetScreen
         isFullscreenActiveOnTargetScreen = observation.isFullscreen
         isMaximizedActiveOnTargetScreen = observation.isMaximized
+
+        // About to slide the dock in because the window it was hiding for
+        // went away. The window list reports that transiently mid-swipe (the
+        // window has left the on-screen list before the new Space is known),
+        // which flashed the dock for a moment. Look again shortly and only
+        // reveal if it still holds. SkyLight's Space type isn't transient,
+        // so leaving fullscreen by itself needs no second look.
+        let trustsReading = fullscreenChanged && !maximizedChanged && observation.fullscreenIsAuthoritative
+        if wasHidingForContent, !effectivelyAutohides, !confirmingReveal, !trustsReading {
+            isFullscreenActiveOnTargetScreen = previousFullscreen
+            isMaximizedActiveOnTargetScreen = previousMaximized
+            scheduleRevealConfirmation()
+            return
+        }
+        pendingRevealConfirmation?.cancel()
+        pendingRevealConfirmation = nil
+        Self.fullscreenLog.debug("overlap: fullscreen=\(observation.isFullscreen) maximized=\(observation.isMaximized) authoritative=\(observation.fullscreenIsAuthoritative)")
         if fullscreenChanged, !observation.isFullscreen {
             scheduleLeaveFullscreenSpace(immediately: true)
         }
+        // Entering fullscreen never slides: the panel would be drawn over
+        // the fullscreen app for the length of the slide. A pointer still
+        // resting where the dock was (it was clicked to get here) doesn't
+        // keep it up; it has to reach the edge again.
         let enteringFullscreen = fullscreenChanged && observation.isFullscreen
-        applyEffectiveVisibility(animated: enteringFullscreen ? (animated && animatesEnteringFullscreen) : animated)
+        if enteringFullscreen, fullscreenHidingActive {
+            isPointerInsideWindow = false
+        }
+        applyEffectiveVisibility(animated: enteringFullscreen ? false : animated)
+    }
+
+    private func scheduleRevealConfirmation() {
+        guard pendingRevealConfirmation == nil else { return }
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingRevealConfirmation = nil
+            self.updateFullscreenStateAndApply(animated: true, confirmingReveal: true)
+        }
+        pendingRevealConfirmation = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + revealConfirmationDelay, execute: workItem)
     }
 
     private func scheduleFullscreenRecheck() {
@@ -1274,8 +1605,10 @@ final class MainWindow: NSPanel {
     }
 
     private struct ContentOverlapObservation {
-        let isFullscreen: Bool
-        let isMaximized: Bool
+        var isFullscreen: Bool
+        var isMaximized: Bool
+        /// The fullscreen verdict came from SkyLight, not the window list.
+        var fullscreenIsAuthoritative = false
     }
 
     private func computeContentOverlapStateOnTargetScreen() -> ContentOverlapObservation {
@@ -1336,7 +1669,8 @@ final class MainWindow: NSPanel {
 
         // SkyLight knows the Space type synchronously; the window-list + AX
         // match is only a fallback for when the SPI can't answer.
-        let foundFullscreen = FullscreenSpaceProbe.currentSpaceIsFullscreen(on: screen)
+        let probed = FullscreenSpaceProbe.currentSpaceIsFullscreen(on: screen)
+        let foundFullscreen = probed
             ?? (fullscreenCandidate
                 && registryReportsFullscreenWindow(
                     candidatePIDs: fullscreenCandidatePIDs,
@@ -1344,7 +1678,11 @@ final class MainWindow: NSPanel {
                     primaryScreenHeight: primaryScreenHeight
                 ))
 
-        return ContentOverlapObservation(isFullscreen: foundFullscreen, isMaximized: foundMaximized)
+        return ContentOverlapObservation(
+            isFullscreen: foundFullscreen,
+            isMaximized: foundMaximized,
+            fullscreenIsAuthoritative: probed != nil
+        )
     }
 
     private func registryReportsFullscreenWindow(

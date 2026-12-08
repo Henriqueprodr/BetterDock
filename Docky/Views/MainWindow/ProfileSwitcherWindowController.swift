@@ -80,21 +80,34 @@ final class ProfileSwitcherWindowController: NSWindowController {
         guard let window, let mainWindow else { return }
         window.collectionBehavior = preferences.windowSpaceBehavior
             .collectionBehavior(includesFullScreenAuxiliary: true)
-        window.alphaValue = mainWindow.alphaValue
         window.ignoresMouseEvents = false
         updateRootViewAndFrame()
         applyStripVisibility(force: true)
 
-        alphaObservation = mainWindow.observe(\.alphaValue, options: [.initial, .new]) { [weak self] _, change in
-            guard let self, let newAlpha = change.newValue else { return }
-            self.window?.alphaValue = newAlpha
-            // When the dock is hidden (alpha ≈ 0) the switcher shouldn't
-            // be reachable either, so stop hit-testing it. The strip's
-            // own visibility gate (profile count / preference) wins on
-            // top of this in `applyStripVisibility`.
-            guard self.isStripVisible else { return }
-            self.window?.ignoresMouseEvents = newAlpha < 0.05
+        alphaObservation = mainWindow.observe(\.alphaValue, options: [.initial, .new]) { [weak self] _, _ in
+            self?.syncWithDockVisibility()
         }
+        NotificationCenter.default.publisher(for: MainWindow.visibilityDidChangeNotification, object: mainWindow)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.syncWithDockVisibility()
+            }
+            .store(in: &cancellables)
+    }
+
+    /// While autohide parks the dock off screen, this window still sits at
+    /// the screen edge (it follows the dock's frame), invisible until
+    /// hovered. Left hit-testable it would catch the pointer near the edge
+    /// and reveal the dock via `beginInteraction()`, so it goes inert and
+    /// transparent until the dock is back.
+    private func syncWithDockVisibility() {
+        guard let window, let mainWindow else { return }
+        let isReachable = mainWindow.isDockRevealed && mainWindow.alphaValue >= 0.05
+        window.alphaValue = mainWindow.isDockRevealed ? mainWindow.alphaValue : 0
+        // The strip's own visibility gate (profile count / preference) wins
+        // on top of this in `applyStripVisibility`.
+        guard isStripVisible else { return }
+        window.ignoresMouseEvents = !isReachable
     }
 
     /// Recomputes whether the companion window should be on-screen at
@@ -103,7 +116,7 @@ final class ProfileSwitcherWindowController: NSWindowController {
     /// macOS: nothing to switch to, so the affordance is noise).
     private func shouldShowStrip() -> Bool {
         guard !preferences.hidesProfileStrip else { return false }
-        return profileService.profiles.count > 1
+        return profileService.userProfiles.count > 1
     }
 
     private func applyStripVisibility(force: Bool = false) {
@@ -113,7 +126,7 @@ final class ProfileSwitcherWindowController: NSWindowController {
         isStripVisible = visible
         if visible {
             updateRootViewAndFrame()
-            window.ignoresMouseEvents = (mainWindow?.alphaValue ?? 1) < 0.05
+            syncWithDockVisibility()
             window.orderFront(nil)
         } else {
             window.ignoresMouseEvents = true
@@ -130,7 +143,7 @@ final class ProfileSwitcherWindowController: NSWindowController {
     private func observeStripVisibility() {
         observeChanges { [weak self] in
             _ = DockyPreferences.shared.hidesProfileStrip
-            _ = ProfileService.shared.profiles.count
+            _ = ProfileService.shared.userProfiles.count
             self?.applyStripVisibility()
         }
         .store(in: &cancellables)
