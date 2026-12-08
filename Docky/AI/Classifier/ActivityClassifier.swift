@@ -263,7 +263,7 @@ final class ClassifierRouter {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .auto: "Rules → Apple Intelligence → Claude"
+            case .auto: "Rules → Apple Intelligence → Claude (sends app names, window titles, sites)"
             case .localOnly: "Rules → Apple Intelligence (never leaves the Mac)"
             case .rulesOnly: "Rules only"
             }
@@ -271,8 +271,10 @@ final class ClassifierRouter {
     }
 
     static let strategyKey = "docky.ai.classifierStrategy"
+    /// On-device by default; asking Claude is opt-in because it sends app
+    /// names, window titles and website hosts off the Mac.
     var strategy: Strategy {
-        get { UserDefaults.standard.string(forKey: Self.strategyKey).flatMap(Strategy.init(rawValue:)) ?? .auto }
+        get { UserDefaults.standard.string(forKey: Self.strategyKey).flatMap(Strategy.init(rawValue:)) ?? .localOnly }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.strategyKey) }
     }
 

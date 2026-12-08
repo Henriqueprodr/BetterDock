@@ -7,18 +7,15 @@
 //  the live `com.apple.dock` plist, basic system specs, and an
 //  optional user-picked asset (screenshot / screen recording).
 //
-//  Delivery is via macOS's built-in share sheet, `NSSharingService`
-//  composed for email when Mail.app is configured, otherwise a
-//  picker (`NSSharingServicePicker`) so the user can route through
-//  Messages / AirDrop / Files / etc. Zero backend; the only cost is
-//  the user pressing "Send" in whichever app they pick.
+//  Delivery is a GitHub issue: the zip is revealed in Finder and a new
+//  issue opens in the browser with the message pre-filled, so the user
+//  can review the bundle and drag it in. Zero backend.
 //
 
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-private let feedbackDestinationEmail = "hello@quintero.gt"
 
 struct FeedbackSettingsView: View {
     @State private var feedbackText: String = ""
@@ -30,7 +27,7 @@ struct FeedbackSettingsView: View {
         Form {
             Section("What's going on?") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Describe the issue, idea, or feedback. The diagnostic bundle below is attached automatically so the maintainer can replicate your setup.")
+                    Text("Describe the issue, idea, or feedback. A diagnostic bundle is saved next to it so you can attach it to the GitHub issue and the maintainer can replicate your setup.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     TextEditor(text: $feedbackText)
@@ -78,7 +75,7 @@ struct FeedbackSettingsView: View {
                 .padding(.vertical, 4)
             }
 
-            Section("What gets sent") {
+            Section("What the bundle contains") {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Your message", systemImage: "text.alignleft")
                     Label("BetterDock preferences (every `docky.*` UserDefaults key)", systemImage: "doc.text")
@@ -101,7 +98,7 @@ struct FeedbackSettingsView: View {
                             .font(.caption)
                     }
                     Spacer()
-                    Button("Send Feedback") { sendFeedback() }
+                    Button("Open GitHub Issue") { sendFeedback() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(isPreparing || feedbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -131,30 +128,23 @@ struct FeedbackSettingsView: View {
                 feedbackText: feedbackText,
                 attachmentURL: attachmentURL
             )
-            present(items: [feedbackText as NSString, bundleURL as NSURL])
+            present(message: feedbackText, bundleURL: bundleURL)
         } catch {
             errorMessage = "Could not build feedback bundle: \(error.localizedDescription)"
         }
     }
 
-    /// Tries `NSSharingService.composeEmail` first (one-click into
-    /// Mail.app with our address pre-filled). Falls back to a generic
-    /// `NSSharingServicePicker` if Mail.app isn't configured.
-    private func present(items: [Any]) {
-        let subject = "BetterDock Feedback (v\(Bundle.main.shortVersion))"
-        if let mail = NSSharingService(named: .composeEmail) {
-            mail.recipients = [feedbackDestinationEmail]
-            mail.subject = subject
-            mail.perform(withItems: items)
-            return
+    /// Reveals the bundle in Finder and opens a pre-filled GitHub issue.
+    private func present(message: String, bundleURL: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([bundleURL])
+        var components = URLComponents(url: AppIdentity.repositoryURL.appending(path: "issues/new"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "title", value: "Feedback (v\(Bundle.main.shortVersion))"),
+            URLQueryItem(name: "body", value: message + "\n\n<!-- Drag \(bundleURL.lastPathComponent) here to attach the diagnostic bundle. -->"),
+        ]
+        if let url = components?.url {
+            NSWorkspace.shared.open(url)
         }
-        guard let window = NSApp.keyWindow ?? NSApp.windows.first else { return }
-        let picker = NSSharingServicePicker(items: items)
-        picker.show(
-            relativeTo: .zero,
-            of: window.contentView ?? NSView(),
-            preferredEdge: .minY
-        )
     }
 }
 

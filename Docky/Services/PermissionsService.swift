@@ -61,7 +61,7 @@ enum Permission: String, CaseIterable, Identifiable {
     var explanation: String {
         switch self {
         case .userFolders:
-            return "Grant Full Disk Access so BetterDock can preview recent items from folders pinned to the Dock, including protected locations like Downloads, Documents, and Desktop. No data leaves your Mac."
+            return "Grant Full Disk Access so BetterDock can preview recent items from folders pinned to the Dock, including protected locations like Downloads, Documents, and Desktop, and so modes can read and hold your notifications. No data leaves your Mac."
         case .finderAutomation:
             return "BetterDock uses Finder automation for reveal-in-Finder, open-folder, and Trash actions. macOS grants this separately from Full Disk Access, and you can request it here without waiting for the first Finder action to fail."
         case .accessibility:

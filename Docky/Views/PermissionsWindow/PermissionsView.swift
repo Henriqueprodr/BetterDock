@@ -4,7 +4,6 @@
 //
 
 import AppKit
-import AVKit
 import SwiftUI
 
 private struct PermissionsWindowFramePreference: Equatable {
@@ -139,13 +138,7 @@ struct PermissionsView: View {
     }
 
     private var mediaArtwork: some View {
-        ZStack(alignment: .topLeading) {
-            if let mediaResourceName {
-                LoopingVideoView(resourceName: mediaResourceName, fileExtension: "mp4")
-            } else {
-                fallbackMediaSurface
-            }
-        }
+        fallbackMediaSurface
     }
 
     private var fallbackMediaSurface: some View {
@@ -518,23 +511,6 @@ struct PermissionsView: View {
         }
     }
 
-    private var mediaResourceName: String? {
-        switch step {
-        case .userFolders:
-            return "folder-preview"
-        case .finderAutomation:
-            return "trash"
-        case .accessibility:
-            return "window-switching"
-        case .systemEventsAutomation:
-            return "automation"
-        case .screenCapture:
-            return "window-switching"
-        case .location, .calendar, .reminders:
-            return nil
-        }
-    }
-
     private var bottomSummary: String {
         if step == .finderAutomation {
             return "Finder access can be requested here now, so reveal-in-Finder and Trash actions work without waiting for the first macOS prompt."
@@ -584,99 +560,6 @@ struct PermissionsView: View {
         case .notDetermined:
             return .white
         }
-    }
-}
-
-private final class LoopingPlayerView: NSView {
-    private var queuePlayer: AVQueuePlayer?
-    private var looper: AVPlayerLooper?
-    private var currentURL: URL?
-
-    override func makeBackingLayer() -> CALayer {
-        AVPlayerLayer()
-    }
-
-    private var playerLayer: AVPlayerLayer {
-        guard let layer = layer as? AVPlayerLayer else {
-            fatalError("Expected AVPlayerLayer backing layer")
-        }
-        return layer
-    }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setup()
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        setup()
-    }
-
-    private func setup() {
-        wantsLayer = true
-        playerLayer.videoGravity = .resizeAspectFill
-    }
-
-    override func layout() {
-        super.layout()
-        updateVideoRect()
-    }
-
-    func configure(url: URL?) {
-        guard currentURL != url else { return }
-        currentURL = url
-
-        guard let url else {
-            playerLayer.player = nil
-            queuePlayer = nil
-            looper = nil
-            return
-        }
-
-        let item = AVPlayerItem(url: url)
-        let player = AVQueuePlayer()
-        player.isMuted = true
-        player.preventsDisplaySleepDuringVideoPlayback = false
-        looper = AVPlayerLooper(player: player, templateItem: item)
-        queuePlayer = player
-        playerLayer.player = player
-        player.play()
-    }
-
-    private func updateVideoRect() {
-        guard let presentationSize = playerLayer.player?.currentItem?.presentationSize,
-              presentationSize.width > 0,
-              presentationSize.height > 0,
-              bounds.width > 0,
-              bounds.height > 0 else {
-            playerLayer.frame = bounds
-            return
-        }
-
-        let scale = max(bounds.width / presentationSize.width, bounds.height / presentationSize.height)
-        let size = CGSize(width: presentationSize.width * scale, height: presentationSize.height * scale)
-        let origin = CGPoint(x: (bounds.width - size.width) / 2, y: 0)
-        playerLayer.frame = CGRect(origin: origin, size: size)
-    }
-}
-
-private struct LoopingVideoView: NSViewRepresentable {
-    let resourceName: String
-    let fileExtension: String
-
-    func makeNSView(context: Context) -> LoopingPlayerView {
-        let view = LoopingPlayerView()
-        view.configure(url: mediaURL)
-        return view
-    }
-
-    func updateNSView(_ nsView: LoopingPlayerView, context: Context) {
-        nsView.configure(url: mediaURL)
-    }
-
-    private var mediaURL: URL? {
-        Bundle.main.url(forResource: resourceName, withExtension: fileExtension)
     }
 }
 

@@ -14,6 +14,7 @@ import Foundation
 
 nonisolated enum AppIdentity {
     static let displayName = "BetterDock"
+    static let repositoryURL = URL(string: "https://github.com/Henriqueprodr/BetterDock")!
 
     /// Bundle id of the upstream app we import settings from.
     static let legacyBundleIdentifier = "gt.quintero.Docky"
