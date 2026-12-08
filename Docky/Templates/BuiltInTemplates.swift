@@ -195,11 +195,7 @@ enum BuiltInTemplates {
             clearsTheme: true
         ),
         DockTemplate(
-            id: "snow-leopard", name: "Snow Leopard", summary: "The 2009 glass shelf, with period icons.",
-            symbol: "pawprint.fill", themeID: "snow-leopard"
-        ),
-        DockTemplate(
-            id: "windows", name: "Windows Taskbar", summary: "A full-width taskbar with a Start button.",
+            id: "windows", name: "Taskbar", summary: "A full-width taskbar with a Start button.",
             symbol: "window.horizontal", themeID: "windows"
         ),
         DockTemplate(

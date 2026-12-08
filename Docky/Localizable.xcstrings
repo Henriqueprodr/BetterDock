@@ -1459,12 +1459,12 @@
         }
       }
     },
-    "BetterDock can periodically check getdocky.com for new signed releases. Sparkle stores these update preferences directly in your user defaults." : {
+    "BetterDock can periodically check its configured update feed for new signed releases. Sparkle stores these update preferences directly in your user defaults." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BetterDock puede consultar periódicamente getdocky.com en busca de nuevas versiones firmadas. Sparkle guarda estas preferencias de actualización directamente en tus user defaults."
+            "value" : "BetterDock puede consultar periódicamente su canal de actualizaciones en busca de nuevas versiones firmadas. Sparkle guarda estas preferencias de actualización directamente en tus user defaults."
           }
         }
       }

@@ -26,9 +26,10 @@ private final class AppUpdateFeedDelegate: NSObject, SPUUpdaterDelegate {
 
 final class AppUpdateService: ObservableObject {
     static let shared = AppUpdateService()
-    /// Empty on purpose: this fork must never pull upstream releases, which
-    /// are signed with upstream's EdDSA key and would replace the fork.
-    /// Set `SUFeedURL` in Info.plist to a feed you control to re-enable.
+    /// Empty on purpose: BetterDock never pulls upstream Docky releases.
+    /// Releases ship through GitHub and Homebrew; to use Sparkle instead,
+    /// set `SUFeedURL` and your own `SUPublicEDKey` in Info.plist. With no
+    /// feed, the updater stays off and its menu item and pane are hidden.
     static let feedURLString = ""
 
     static var isUpdatingEnabled: Bool {

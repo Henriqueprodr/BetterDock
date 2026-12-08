@@ -1,14 +1,14 @@
 # External Widget Bundles
 
-Docky loads community-supplied widgets from native macOS bundles dropped into a known directory. This document describes the contract a bundle must satisfy and the constraints on building one.
+BetterDock loads community-supplied widgets from native macOS bundles dropped into a known directory. This document describes the contract a bundle must satisfy and the constraints on building one.
 
 ## Install location
 
 ```
-~/Library/Application Support/Docky/Widgets/
+~/Library/Application Support/BetterDock/Widgets/
 ```
 
-The directory is created on first launch. Drop a `*.dockywidget` bundle into it and restart Docky. Discovery happens once at `applicationDidFinishLaunching`, before persisted dock contents are rehydrated, so external widgets can be referenced by existing layouts without losing their slot.
+The directory is created on first launch. Drop a `*.dockywidget` bundle into it and restart BetterDock. Discovery happens once at `applicationDidFinishLaunching`, before persisted dock contents are rehydrated, so external widgets can be referenced by existing layouts without losing their slot.
 
 ## Bundle layout
 
@@ -25,9 +25,9 @@ In `Info.plist`, set `NSPrincipalClass` to the fully-qualified Swift name of the
 
 ## The DockyWidgetPlugin contract
 
-The principal class must inherit from `NSObject` and conform to `DockyWidgetPlugin`. The protocol is `@objc` so plugins do not need to link against Docky's Swift module — they only need a copy of the protocol declaration in their own sources.
+The principal class must inherit from `NSObject` and conform to `DockyWidgetPlugin`. The protocol is `@objc` so plugins do not need to link against BetterDock's Swift module — they only need a copy of the protocol declaration in their own sources.
 
-The `@objc(DockyWidgetPlugin)` attribute is required, not optional. Without the explicit name, Swift module-qualifies the Obj-C protocol name (`<Module>.DockyWidgetPlugin`) and Docky's runtime check fails to reconcile it with its own copy.
+The `@objc(DockyWidgetPlugin)` attribute is required, not optional. Without the explicit name, Swift module-qualifies the Obj-C protocol name (`<Module>.DockyWidgetPlugin`) and BetterDock's runtime check fails to reconcile it with its own copy.
 
 ```swift
 import AppKit
@@ -66,11 +66,11 @@ import SwiftUI
 
 ### Optional per-widget settings UI
 
-If your widget needs its own controls, implement `makeSettingsView()`. Docky surfaces a gear button for installed widgets that provide it and opens the returned `NSView` in a dedicated settings window.
+If your widget needs its own controls, implement `makeSettingsView()`. BetterDock surfaces a gear button for installed widgets that provide it and opens the returned `NSView` in a dedicated settings window.
 
-- Return a fresh view each time `makeSettingsView()` is called. Docky may reopen the window after a previous one was closed, and reusing the same `NSView` instance can run into AppKit reparenting issues.
-- Persist plugin-specific settings inside the widget bundle itself (for example with `UserDefaults`). Docky does not serialize or validate custom widget settings.
-- Keep the view compact and self-contained; Docky sizes the window from the view's fitting size and allows the user to resize it afterward.
+- Return a fresh view each time `makeSettingsView()` is called. BetterDock may reopen the window after a previous one was closed, and reusing the same `NSView` instance can run into AppKit reparenting issues.
+- Persist plugin-specific settings inside the widget bundle itself (for example with `UserDefaults`). BetterDock does not serialize or validate custom widget settings.
+- Keep the view compact and self-contained; BetterDock sizes the window from the view's fitting size and allows the user to resize it afterward.
 
 A minimal plugin:
 
@@ -110,19 +110,19 @@ public final class MyWidget: NSObject, DockyWidgetPlugin {
 }
 ```
 
-This repo includes a worked example under `ExternalWidgets/IndividualSettingsWidget/`, plus `scripts/build_individual_settings_widget.sh` to compile it into a real `.dockywidget` bundle for local testing.
+The upstream Docky repository has a worked example (`ExternalWidgets/IndividualSettingsWidget/`) that also builds for BetterDock, since the plugin contract is unchanged.
 
 ## Build settings
 
 - **Bundle type:** `loadable bundle` (Xcode template "Bundle"), not framework.
 - **Wrapper extension:** `dockywidget`.
-- **Deployment target:** macOS 14.0 or later (Docky's minimum).
-- **Swift version:** must match the compiler Docky was built with. Mixing toolchains breaks Swift class metadata; the loader will fail on principal-class lookup or protocol conformance.
-- **Code signing:** sign with a Developer ID certificate. Docky ships the `com.apple.security.cs.disable-library-validation` entitlement, so bundles signed by other teams load successfully under hardened runtime. Unsigned bundles still fail because macOS itself rejects them.
+- **Deployment target:** macOS 14.0 or later (BetterDock's minimum).
+- **Swift version:** must match the compiler BetterDock was built with. Mixing toolchains breaks Swift class metadata; the loader will fail on principal-class lookup or protocol conformance.
+- **Code signing:** sign with a Developer ID certificate. BetterDock ships the `com.apple.security.cs.disable-library-validation` entitlement, so bundles signed by other teams load successfully under hardened runtime. Unsigned bundles still fail because macOS itself rejects them.
 
 ## Identifiers and persistence
 
-Each widget is persisted in Docky's preferences as `external:<identifier>`. Keep `identifier` stable across releases of your widget; changing it forfeits the user's pin in the dock layout. Use reverse-DNS for namespacing (`com.your-org.WidgetName`).
+Each widget is persisted in BetterDock's preferences as `external:<identifier>`. Keep `identifier` stable across releases of your widget; changing it forfeits the user's pin in the dock layout. Use reverse-DNS for namespacing (`com.your-org.WidgetName`).
 
 If a bundle is removed, any persisted dock placement referring to it shows a small "Missing widget" placeholder until the user removes it manually.
 

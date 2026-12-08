@@ -2,8 +2,8 @@
 //  WidgetsSettingsView.swift
 //  Docky
 //
-//  Widget Store pane: browse the marketplace (community-submitted
-//  widgets fetched from getdocky.com/api/widgets), install
+//  Widget Store pane: browse a marketplace (only when a manifest URL is
+//  configured, see MarketplaceClient), install
 //  `*.dockywidget` bundles from disk, and manage what's already
 //  installed. Also owns the toggle that lets `docky://install-widget`
 //  links install a widget (off by default).
@@ -30,7 +30,7 @@ struct WidgetsSettingsView: View {
         .navigationTitle("Widget Store")
         .onAppear {
             refresh()
-            loadMarketplace()
+            if MarketplaceClient.isConfigured { loadMarketplace() }
         }
         .confirmationDialog(
             "Delete this widget?",
@@ -88,8 +88,10 @@ struct WidgetsSettingsView: View {
                 .foregroundStyle(.secondary)
         }
 
-        Section("Marketplace") {
-            marketplaceSection
+        if MarketplaceClient.isConfigured {
+            Section("Marketplace") {
+                marketplaceSection
+            }
         }
 
         Section("Installed Widgets") {
@@ -97,7 +99,7 @@ struct WidgetsSettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("No widgets installed yet.")
                         .font(.callout)
-                    Text("Pick one from the Marketplace above or install a `.dockywidget` file manually.")
+                    Text(MarketplaceClient.isConfigured ? "Pick one from the Marketplace above or install a `.dockywidget` file manually." : "Install a `.dockywidget` file to add one.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

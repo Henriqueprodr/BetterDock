@@ -485,7 +485,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item.target = self
         }
 
-        if appMenu?.item(withTitle: "Check for Updates…") == nil {
+        if AppUpdateService.isUpdatingEnabled, appMenu?.item(withTitle: "Check for Updates…") == nil {
             let item = NSMenuItem(
                 title: "Check for Updates…",
                 action: #selector(checkForUpdates(_:)),
@@ -683,7 +683,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         quitItem.target = NSApp
 
         debugMenu.addItem(settingsItem)
-        debugMenu.addItem(checkForUpdatesItem)
+        if AppUpdateService.isUpdatingEnabled {
+            debugMenu.addItem(checkForUpdatesItem)
+        }
         debugMenu.addItem(snapshotItem)
         debugMenu.addItem(loadTestItem)
         debugMenu.addItem(pinEveryAppItem)

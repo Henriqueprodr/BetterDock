@@ -2,10 +2,10 @@
 //  MarketplaceClient.swift
 //  Docky
 //
-//  Talks to getdocky.com/api/widgets — the marketplace manifest that
-//  lists community-submitted widget bundles available for install. The
-//  manifest itself is sourced from github.com/josejuanqm/docky-widgets;
-//  the website proxies it so Docky has a single, stable URL to call.
+//  Fetches a widget marketplace manifest: a JSON array of widget bundles
+//  available for install. BetterDock ships without a marketplace; set
+//  `BDMarketplaceManifestURL` in Info.plist to an HTTPS manifest you trust
+//  to show the Marketplace section in the Widget Store.
 //
 
 import CryptoKit
@@ -29,7 +29,15 @@ struct MarketplaceWidget: Decodable, Identifiable, Equatable {
 final class MarketplaceClient {
     static let shared = MarketplaceClient()
 
-    private static let manifestURL = URL(string: "https://getdocky.com/api/widgets")!
+    /// From Info.plist `BDMarketplaceManifestURL`; nil hides the marketplace.
+    static var manifestURL: URL? {
+        guard let string = Bundle.main.object(forInfoDictionaryKey: "BDMarketplaceManifestURL") as? String,
+              let url = URL(string: string), url.scheme?.lowercased() == "https"
+        else { return nil }
+        return url
+    }
+
+    static var isConfigured: Bool { manifestURL != nil }
 
     private let session: URLSession
     private var cached: [MarketplaceWidget]?
@@ -45,7 +53,8 @@ final class MarketplaceClient {
     /// for the lifetime of the process so flipping panes doesn't refetch.
     func fetch(forceRefresh: Bool = false) async throws -> [MarketplaceWidget] {
         if !forceRefresh, let cached { return cached }
-        let (data, response) = try await session.data(from: Self.manifestURL)
+        guard let manifestURL = Self.manifestURL else { return [] }
+        let (data, response) = try await session.data(from: manifestURL)
         try Self.validateHTTP(response)
         let widgets = try JSONDecoder().decode([MarketplaceWidget].self, from: data)
         cached = widgets

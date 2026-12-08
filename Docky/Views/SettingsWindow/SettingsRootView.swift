@@ -191,8 +191,7 @@ private let settingsSections: [SettingsSection] = [
         .behaviorSystemDock,
         .automation,
         .permissions,
-        .updates
-    ]),
+    ] + (AppUpdateService.isUpdatingEnabled ? [.updates] : [])),
     SettingsSection(id: "support", title: "Support", panes: [
         .feedback
     ])
