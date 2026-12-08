@@ -120,9 +120,8 @@ final class TileStore: ObservableObject {
             _ = DockyPreferences.shared.effectiveShowsActivePinnedSeparator
             _ = DockyPreferences.shared.showsRunningApps
             _ = DockyPreferences.shared.showsMinimizedWindows
-            _ = DockyPreferences.shared.enablesShelveMode
-            _ = DockyPreferences.shared.shelveHidesFinder
-            _ = DockyPreferences.shared.shelveHidesTrash
+            _ = DockyPreferences.shared.hidesFinderTile
+            _ = DockyPreferences.shared.hidesTrashTile
             _ = DockyPreferences.shared.hidesRecentApps
             self?.rebuildTiles()
         }
@@ -2205,9 +2204,8 @@ final class TileStore: ObservableObject {
             pinnedBundleIDs: pinnedBundleIDs
         )
 
-        let shelveMode = preferences.enablesShelveMode
-        let hidesFinder = shelveMode && preferences.shelveHidesFinder
-        let hidesTrash = shelveMode && preferences.shelveHidesTrash
+        let hidesFinder = preferences.hidesFinderTile
+        let hidesTrash = preferences.hidesTrashTile
         let runningTiles: [Tile]
         if !preferences.showsRunningApps {
             runningTiles = []
@@ -2238,9 +2236,12 @@ final class TileStore: ObservableObject {
             result.append(Tile(id: "divider:running", content: .divider))
             result.append(contentsOf: tilesWithWidgets(appendedTo: runningTiles))
         }
-        result.append(Tile(id: "divider:trailing", content: .divider))
         let trailing = trailingTiles(withInsertedMinimizedWindows: minimizedWindowTiles)
-        result.append(contentsOf: hidesTrash ? trailing.filter { !Self.isTrash($0) } : trailing)
+        let visibleTrailing = hidesTrash ? trailing.filter { !Self.isTrash($0) } : trailing
+        if !visibleTrailing.isEmpty {
+            result.append(Tile(id: "divider:trailing", content: .divider))
+            result.append(contentsOf: visibleTrailing)
+        }
         tiles = result.map(applyingAppWidgetDisplay(to:))
     }
 

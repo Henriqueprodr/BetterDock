@@ -201,6 +201,8 @@ final class SettingsRegistry {
         bool("runningApps", "Show running apps that aren't pinned",
              get: { prefs.showsRunningApps }, set: { prefs.showsRunningApps = $0 })
         bool("recentApps", "Show recent apps", get: { !prefs.hidesRecentApps }, set: { prefs.hidesRecentApps = !$0 })
+        bool("showFinder", "Show the Finder tile", get: { !prefs.hidesFinderTile }, set: { prefs.hidesFinderTile = !$0 })
+        bool("showTrash", "Show the Trash tile", get: { !prefs.hidesTrashTile }, set: { prefs.hidesTrashTile = !$0 })
         bool("focusModeEnabled", "Enable Focus Mode drift alerts and entry friction",
              get: { ModeStore.shared.isFocusModeEnabled }, set: { ModeStore.shared.isFocusModeEnabled = $0 })
         bool("startsTimerOnModeClick", "Start a focus timer when clicking the active mode",

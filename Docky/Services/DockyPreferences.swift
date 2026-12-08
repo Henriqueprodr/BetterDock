@@ -2121,32 +2121,19 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    /// Shelve mode: hides the Finder and/or Trash tiles so the dock
-    /// reads as a pure shelf of pinned apps + widgets. The granular
-    /// `shelveHidesFinder` / `shelveHidesTrash` prefs decide *which*
-    /// fixtures disappear when this is on; both default to `true` for
-    /// backward compatibility with the original boolean behavior.
-    var enablesShelveMode: Bool {
+    /// Hides the Finder tile at the leading end of the dock.
+    var hidesFinderTile: Bool {
         didSet {
-            guard enablesShelveMode != oldValue else { return }
-            defaults.set(enablesShelveMode, forKey: Keys.enablesShelveMode)
+            guard hidesFinderTile != oldValue else { return }
+            defaults.set(hidesFinderTile, forKey: Keys.hidesFinderTile)
         }
     }
 
-    /// While shelve mode is on, whether the Finder tile is suppressed.
-    /// Has no effect when `enablesShelveMode` is `false`.
-    var shelveHidesFinder: Bool {
+    /// Hides the Trash tile at the trailing end of the dock.
+    var hidesTrashTile: Bool {
         didSet {
-            guard shelveHidesFinder != oldValue else { return }
-            defaults.set(shelveHidesFinder, forKey: Keys.shelveHidesFinder)
-        }
-    }
-
-    /// While shelve mode is on, whether the Trash tile is suppressed.
-    var shelveHidesTrash: Bool {
-        didSet {
-            guard shelveHidesTrash != oldValue else { return }
-            defaults.set(shelveHidesTrash, forKey: Keys.shelveHidesTrash)
+            guard hidesTrashTile != oldValue else { return }
+            defaults.set(hidesTrashTile, forKey: Keys.hidesTrashTile)
         }
     }
 
@@ -3750,9 +3737,12 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         static let fullscreenBehavior = "docky.fullscreenBehavior"
         static let windowBackdropStyle = "docky.windowBackdropStyle"
         static let liquidGlassVariant = "docky.liquidGlassVariant"
-        static let enablesShelveMode = "docky.enablesShelveMode"
-        static let shelveHidesFinder = "docky.shelveHidesFinder"
-        static let shelveHidesTrash = "docky.shelveHidesTrash"
+        static let hidesFinderTile = "docky.hidesFinderTile"
+        static let hidesTrashTile = "docky.hidesTrashTile"
+        /// Legacy "Shelve Mode" keys, read once to seed the two keys above.
+        static let legacyEnablesShelveMode = "docky.enablesShelveMode"
+        static let legacyShelveHidesFinder = "docky.shelveHidesFinder"
+        static let legacyShelveHidesTrash = "docky.shelveHidesTrash"
         static let hidesRecentApps = "docky.hidesRecentApps"
         static let hidesProfileStrip = "docky.hidesProfileStrip"
         static let appTileFrontmostClickBehavior = "docky.appTileFrontmostClickBehavior"
@@ -3867,9 +3857,8 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         static let fullscreenBehavior: DockFullscreenBehavior = .neverShow
         static let windowBackdropStyle: DockBackdropStyle = .vibrancy
         static let liquidGlassVariant: DockLiquidGlassVariant = .dock
-        static let enablesShelveMode = false
-        static let shelveHidesFinder = true
-        static let shelveHidesTrash = true
+        static let hidesFinderTile = false
+        static let hidesTrashTile = false
         static let hidesRecentApps = false
         static let hidesProfileStrip = false
         static let appTileFrontmostClickBehavior: AppTileFrontmostClickBehavior = .none
@@ -4007,9 +3996,14 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         let storedShowsActivePinnedSeparator = defaults.object(forKey: Keys.showsActivePinnedSeparator) as? Bool
         let storedShowsRunningApps = defaults.object(forKey: Keys.showsRunningApps) as? Bool
         let storedShowsMinimizedWindows = defaults.object(forKey: Keys.showsMinimizedWindows) as? Bool
-        let storedEnablesShelveMode = defaults.object(forKey: Keys.enablesShelveMode) as? Bool
-        let storedShelveHidesFinder = defaults.object(forKey: Keys.shelveHidesFinder) as? Bool
-        let storedShelveHidesTrash = defaults.object(forKey: Keys.shelveHidesTrash) as? Bool
+        // Hiding Finder/Trash used to sit behind a "Shelve Mode" switch whose
+        // per-tile toggles both defaulted on. Until the new keys are written,
+        // carry over what that combination actually showed.
+        let legacyShelveMode = defaults.object(forKey: Keys.legacyEnablesShelveMode) as? Bool ?? false
+        let storedHidesFinderTile = defaults.object(forKey: Keys.hidesFinderTile) as? Bool
+            ?? (legacyShelveMode && (defaults.object(forKey: Keys.legacyShelveHidesFinder) as? Bool ?? true))
+        let storedHidesTrashTile = defaults.object(forKey: Keys.hidesTrashTile) as? Bool
+            ?? (legacyShelveMode && (defaults.object(forKey: Keys.legacyShelveHidesTrash) as? Bool ?? true))
         let storedHidesRecentApps = defaults.object(forKey: Keys.hidesRecentApps) as? Bool
         let storedHidesProfileStrip = defaults.object(forKey: Keys.hidesProfileStrip) as? Bool
         let storedAppTileFrontmostClickBehavior = defaults.string(forKey: Keys.appTileFrontmostClickBehavior)
@@ -4155,9 +4149,8 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         self.liquidGlassVariant = (defaults.object(forKey: Keys.liquidGlassVariant) as? Int)
             .flatMap(DockLiquidGlassVariant.init(rawValue:)) ?? DefaultValues.liquidGlassVariant
         self.hidesDuringFullscreen = resolvedFullscreenBehavior.hidesDuringFullscreen
-        self.enablesShelveMode = storedEnablesShelveMode ?? DefaultValues.enablesShelveMode
-        self.shelveHidesFinder = storedShelveHidesFinder ?? DefaultValues.shelveHidesFinder
-        self.shelveHidesTrash = storedShelveHidesTrash ?? DefaultValues.shelveHidesTrash
+        self.hidesFinderTile = storedHidesFinderTile
+        self.hidesTrashTile = storedHidesTrashTile
         self.hidesRecentApps = storedHidesRecentApps ?? DefaultValues.hidesRecentApps
         self.hidesProfileStrip = storedHidesProfileStrip ?? DefaultValues.hidesProfileStrip
         self.appTileFrontmostClickBehavior = storedAppTileFrontmostClickBehavior
@@ -4425,9 +4418,8 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         hidesDuringFullscreen = DefaultValues.hidesDuringFullscreen
         fullscreenBehavior = DefaultValues.fullscreenBehavior
         fullscreenRevealDelay = DefaultValues.fullscreenRevealDelay
-        enablesShelveMode = DefaultValues.enablesShelveMode
-        shelveHidesFinder = DefaultValues.shelveHidesFinder
-        shelveHidesTrash = DefaultValues.shelveHidesTrash
+        hidesFinderTile = DefaultValues.hidesFinderTile
+        hidesTrashTile = DefaultValues.hidesTrashTile
         hidesRecentApps = DefaultValues.hidesRecentApps
         showsRunningApps = DefaultValues.showsRunningApps
         showsMinimizedWindows = DefaultValues.showsMinimizedWindows
@@ -4501,9 +4493,8 @@ enum LaunchpadSortMode: String, CaseIterable, Codable, Identifiable {
         showsMinimizedWindows = DefaultValues.showsMinimizedWindows
         hidesDuringFullscreen = DefaultValues.hidesDuringFullscreen
         fullscreenBehavior = DefaultValues.fullscreenBehavior
-        enablesShelveMode = DefaultValues.enablesShelveMode
-        shelveHidesFinder = DefaultValues.shelveHidesFinder
-        shelveHidesTrash = DefaultValues.shelveHidesTrash
+        hidesFinderTile = DefaultValues.hidesFinderTile
+        hidesTrashTile = DefaultValues.hidesTrashTile
         hidesRecentApps = DefaultValues.hidesRecentApps
         appTileFrontmostClickBehavior = DefaultValues.appTileFrontmostClickBehavior
         activeIndicatorShape = DefaultValues.activeIndicatorShape

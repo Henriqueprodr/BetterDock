@@ -415,15 +415,18 @@ struct BehaviorSettingsView: View {
             .padding(.vertical, 4)
 
             VStack(alignment: .leading, spacing: 8) {
-                Toggle("Shelve Mode", isOn: $preferences.enablesShelveMode)
-                    .font(.headline)
+                Toggle("Show Finder", isOn: Binding(
+                    get: { !preferences.hidesFinderTile },
+                    set: { preferences.hidesFinderTile = !$0 }
+                ))
+                .font(.headline)
+                Toggle("Show Trash", isOn: Binding(
+                    get: { !preferences.hidesTrashTile },
+                    set: { preferences.hidesTrashTile = !$0 }
+                ))
+                .font(.headline)
 
-                Toggle("Hide Finder", isOn: $preferences.shelveHidesFinder)
-                    .disabled(!preferences.enablesShelveMode)
-                Toggle("Hide Trash", isOn: $preferences.shelveHidesTrash)
-                    .disabled(!preferences.enablesShelveMode)
-
-                Text("Treats the dock as a shelf of pinned apps and widgets. Use the toggles to pick which fixtures, Finder, Trash, or both, disappear while shelve mode is on.")
+                Text("Turn either off to drop that fixture from the ends of the dock. With Finder hidden, the Start Menu can't be opened from the Finder tile.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
