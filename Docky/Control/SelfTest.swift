@@ -87,8 +87,8 @@ enum SelfTest {
 
         print("Icons")
         check(
-            IconCacheService.enclosingAppBundlePath(for: "/Applications/Personal Assistant.app/Contents/Resources/icon.icns")
-                == "/Applications/Personal Assistant.app",
+            IconCacheService.enclosingAppBundlePath(for: "/Applications/Example App.app/Contents/Resources/icon.icns")
+                == "/Applications/Example App.app",
             "extracts enclosing .app path from resource change"
         )
         check(
@@ -97,21 +97,21 @@ enum SelfTest {
             "extracts nested .app path from custom Icon file"
         )
         check(
-            IconCacheService.enclosingAppBundlePath(for: "/Applications/.Personal Assistant.app.icon-stage/Contents/Resources/icon.icns") == nil,
+            IconCacheService.enclosingAppBundlePath(for: "/Applications/.Example App.app.icon-stage/Contents/Resources/icon.icns") == nil,
             "ignores dot-prefixed staging bundles"
         )
         check(
             IconCacheService.shouldInvalidateAppEvent(
-                path: "/Applications/Personal Assistant.app/Contents/Resources/icon.icns",
-                appBundlePath: "/Applications/Personal Assistant.app",
+                path: "/Applications/Example App.app/Contents/Resources/icon.icns",
+                appBundlePath: "/Applications/Example App.app",
                 flags: 0
             ),
             "invalidates on Resources/.icns writes"
         )
         check(
             !IconCacheService.shouldInvalidateAppEvent(
-                path: "/Applications/Personal Assistant.app/Contents/_CodeSignature/CodeResources",
-                appBundlePath: "/Applications/Personal Assistant.app",
+                path: "/Applications/Example App.app/Contents/_CodeSignature/CodeResources",
+                appBundlePath: "/Applications/Example App.app",
                 flags: 0
             ),
             "ignores _CodeSignature writes"

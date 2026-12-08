@@ -100,8 +100,8 @@ enum BuiltInTemplates {
             clearsTheme: true,
             recipe: [
                 "modeSwitcher", "divider",
-                "app:com.googlecode.iterm2", "app:com.microsoft.VSCode", "app:com.apple.dt.Xcode", "app:com.t3tools.t3code",
-                "app:com.anthropic.claudefordesktop", "app:dev.kdrag0n.MacVirt", "app:company.thebrowser.dia",
+                "app:com.apple.Terminal", "app:com.googlecode.iterm2", "app:com.microsoft.VSCode", "app:com.apple.dt.Xcode",
+                "app:com.docker.docker", "app:com.apple.Safari",
                 "url:https://github.com", "divider", "systemStatus", "divider", "currentApps",
             ],
             enablesModes: true
@@ -116,8 +116,8 @@ enum BuiltInTemplates {
             ]),
             clearsTheme: true,
             recipe: [
-                "focusTimer", "divider", "app:com.apple.Notes", "app:md.obsidian", "app:com.example.commonplace",
-                "app:company.thebrowser.dia", "url:https://docs.google.com", "divider", "nudgeAgenda",
+                "focusTimer", "divider", "app:com.apple.Notes", "app:com.apple.iWork.Pages", "app:md.obsidian",
+                "app:com.apple.Safari", "url:https://docs.google.com", "divider", "nudgeAgenda",
             ]
         ),
         DockTemplate(
@@ -129,8 +129,8 @@ enum BuiltInTemplates {
             ]),
             clearsTheme: true,
             recipe: [
-                "modeSwitcher", "divider", "app:com.example.studytool", "app:com.example.chat", "app:com.example.notes",
-                "app:net.ankiweb.launcher", "app:md.obsidian", "app:net.kovidgoyal.calibre", "divider", "nudgeTasks", "calendar",
+                "modeSwitcher", "divider", "app:com.apple.Notes", "app:com.apple.Preview", "app:com.apple.iBooksX",
+                "app:net.ankiweb.launcher", "app:md.obsidian", "app:com.apple.Safari", "divider", "nudgeTasks", "calendar",
             ],
             enablesModes: true
         ),

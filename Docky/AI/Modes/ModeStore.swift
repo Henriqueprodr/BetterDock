@@ -696,6 +696,8 @@ final class ModeStore {
         } else if entry.hasPrefix("http://") || entry.hasPrefix("https://") {
             return DockyWidgetID.webLink.makePinnedItem(settings: ["url": .string(entry)])
         } else {
+            // Mode files are shared and agent-written; skip apps this Mac doesn't have.
+            guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: entry) != nil else { return nil }
             return .app(bundleIdentifier: entry)
         }
     }

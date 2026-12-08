@@ -2,10 +2,10 @@
 //  SeedModes.swift
 //  Docky
 //
-//  Starter modes written on first launch, built from the apps in the
-//  user's dock folders (AI Tools, Software Development, Study Tools,
-//  Messaging, Note-Taking, Utilities). They're ordinary mode files:
-//  edit, delete, or have an agent rewrite them.
+//  Starter modes written on first launch. They lean on apps that ship
+//  with macOS plus a few popular ones; dock entries for apps that aren't
+//  installed are skipped. They're ordinary mode files: edit, delete, or
+//  have an agent rewrite them.
 //
 
 import Foundation
@@ -38,14 +38,14 @@ enum SeedModes {
             order: 10,
             apps: .init(
                 focus: [
-                    "com.apple.Notes", "md.obsidian", "com.example.commonplace", "com.example.notes",
-                    "com.anthropic.claudefordesktop", "company.thebrowser.dia",
+                    "com.apple.Notes", "com.apple.iWork.Pages", "com.apple.TextEdit", "md.obsidian",
+                    "com.microsoft.Word", "notion.id", "com.ulyssesapp.mac", "com.literatureandlatte.scrivener3",
                     "web:docs.google.com", "web:notion.so", "web:drive.google.com",
                 ],
                 distracting: socialApps,
                 dock: [
-                    "company.thebrowser.dia", "com.apple.Notes", "md.obsidian", "com.example.commonplace",
-                    "com.anthropic.claudefordesktop", "https://docs.google.com", "https://drive.google.com",
+                    "com.apple.Safari", "com.apple.Notes", "com.apple.iWork.Pages", "md.obsidian",
+                    "https://docs.google.com",
                 ]
             ),
             notifications: .init(default: .hold, breakthrough: [.timeSensitive, .vip, .reminders]),
@@ -61,15 +61,13 @@ enum SeedModes {
             order: 20,
             apps: .init(
                 focus: [
-                    "com.googlecode.iterm2", "com.microsoft.VSCode", "com.t3tools.t3code",
-                    "com.anthropic.claudefordesktop", "dev.kdrag0n.MacVirt", "com.docker.docker",
-                    "com.example.craft", "com.apple.dt.Xcode",
-                    "web:github.com", "web:localhost", "web:vercel.com", "web:stackoverflow.com",
+                    "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "com.microsoft.VSCode",
+                    "com.apple.dt.Xcode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.docker.docker",
+                    "dev.kdrag0n.MacVirt", "web:github.com", "web:localhost", "web:stackoverflow.com",
                 ],
                 distracting: socialApps,
                 dock: [
-                    "company.thebrowser.dia", "com.googlecode.iterm2", "com.microsoft.VSCode",
-                    "com.t3tools.t3code", "com.anthropic.claudefordesktop", "dev.kdrag0n.MacVirt",
+                    "com.apple.Safari", "com.apple.Terminal", "com.microsoft.VSCode", "com.apple.dt.Xcode",
                     "https://github.com",
                 ]
             ),
@@ -86,13 +84,13 @@ enum SeedModes {
             order: 30,
             apps: .init(
                 focus: [
-                    "com.example.studytool", "com.example.chat", "com.example.notes", "net.ankiweb.launcher",
-                    "com.apple.Notes", "md.obsidian", "net.kovidgoyal.calibre", "com.apple.Preview",
+                    "com.apple.Notes", "com.apple.Preview", "com.apple.iBooksX", "net.ankiweb.launcher",
+                    "md.obsidian", "net.kovidgoyal.calibre", "com.apple.Dictionary",
                 ],
                 distracting: socialApps,
                 dock: [
-                    "company.thebrowser.dia", "com.example.studytool", "com.example.chat", "com.example.notes",
-                    "net.ankiweb.launcher", "md.obsidian", "net.kovidgoyal.calibre",
+                    "com.apple.Safari", "com.apple.Notes", "com.apple.Preview", "com.apple.iBooksX",
+                    "net.ankiweb.launcher",
                 ]
             ),
             notifications: .init(default: .hold, breakthrough: [.timeSensitive, .reminders]),
@@ -108,7 +106,7 @@ enum SeedModes {
             order: 40,
             apps: .init(
                 focus: socialApps,
-                dock: ["ru.keepcoder.Telegram", "net.whatsapp.WhatsApp", "com.hnc.Discord", "company.thebrowser.dia"]
+                dock: ["com.apple.MobileSMS", "ru.keepcoder.Telegram", "net.whatsapp.WhatsApp", "com.hnc.Discord", "com.apple.Safari"]
             ),
             entryFriction: .init(seconds: 30, when: .leavingFocusMode, allowSkip: false),
             notifications: .init(default: .allow),
@@ -123,11 +121,11 @@ enum SeedModes {
             apps: .init(
                 focus: [
                     "com.apple.systempreferences", "com.apple.Passwords", "com.apple.mail",
-                    "com.apple.iCal", "com.local.Nudge", "web:mail.google.com", "web:calendar.google.com",
+                    "com.apple.iCal", "com.apple.reminders", "web:mail.google.com", "web:calendar.google.com",
                 ],
                 dock: [
-                    "company.thebrowser.dia", "com.apple.systempreferences", "com.apple.Passwords",
-                    "com.apple.iCal", "https://mail.google.com", "https://calendar.google.com",
+                    "com.apple.Safari", "com.apple.mail", "com.apple.iCal", "com.apple.reminders",
+                    "com.apple.Passwords", "com.apple.systempreferences",
                 ]
             ),
             notifications: .init(default: .allow),

@@ -46,9 +46,10 @@ final class GoogleOAuthClientConfigurationManager {
         }
     }
 
-    /// The Desktop OAuth client shipped inside Docky as `GoogleOAuthClient.json` (a Google
-    /// "installed" credential file). The file is gitignored so the secret never reaches the repo;
-    /// without it the user imports their own client in Settings.
+    /// An optional Desktop OAuth client bundled as `GoogleOAuthClient.json` (a Google "installed"
+    /// credential file). A build bundles it only when `Config/Local/GoogleOAuthClient.json` exists;
+    /// that path is gitignored so the secret never reaches the repo. Without it the user imports
+    /// their own client in Settings.
     nonisolated static let bundledClient: GoogleOAuthClientConfiguration? = {
         guard let url = Bundle.main.url(forResource: "GoogleOAuthClient", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return nil }

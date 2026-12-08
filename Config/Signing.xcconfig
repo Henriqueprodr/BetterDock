@@ -1,0 +1,10 @@
+// Code signing for BetterDock.
+//
+// The defaults sign builds ad hoc ("Sign to Run Locally"), which works on any Mac
+// without an Apple Developer account. To sign with your own identity, create
+// Config/Signing.local.xcconfig (gitignored) — see Config/Signing.local.xcconfig.example.
+
+DEVELOPMENT_TEAM =
+CODE_SIGN_IDENTITY = -
+
+#include? "Signing.local.xcconfig"
