@@ -50,6 +50,10 @@ struct FocusTimerWidgetView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    WidgetCardSurface(cornerRadius: cornerRadius, isWithinStack: false)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             }
         }
     }
