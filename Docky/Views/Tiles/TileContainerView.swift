@@ -127,9 +127,10 @@ struct TileContainerView: View {
     }
 
     private func shouldCenterContent(in proxy: GeometryProxy, scrollableSectionLayout: ScrollableSectionLayout?) -> Bool {
+        // Compacted widgets still fit by construction; pinning them leading
+        // left the content off-center inside the (centered) chrome.
         guard scrollableSectionLayout == nil,
-              layout.contentScale >= 0.999,
-              !layout.compactsWidgetsForOverflow else {
+              layout.contentScale >= 0.999 else {
             return false
         }
 
@@ -302,7 +303,7 @@ struct TileContainerView: View {
             return store.tiles
         }
 
-        // Shelve mode drops the leading Finder tile, so the first store
+        // Hiding Finder drops the leading Finder tile, so the first store
         // tile may be a regular pinned app — which is also surfaced via
         // `previewPinnedTiles`. Only pin the first tile to the front when
         // it actually is Finder; otherwise let the normal pinned-section
@@ -328,8 +329,11 @@ struct TileContainerView: View {
             }
 
             if tile.id == "divider:trailing" {
-                result.append(tile)
-                result.append(contentsOf: previewTrailingSectionTiles)
+                let trailingSectionTiles = previewTrailingSectionTiles
+                if !trailingSectionTiles.isEmpty || keepsEmptyTrailingDivider {
+                    result.append(tile)
+                }
+                result.append(contentsOf: trailingSectionTiles)
                 appendedTrailingSection = true
                 continue
             }
@@ -341,11 +345,41 @@ struct TileContainerView: View {
             result.append(tile)
         }
 
+        if !appendedTrailingSection {
+            let trailingSectionTiles = previewTrailingSectionTiles
+            if !trailingSectionTiles.isEmpty || keepsEmptyTrailingDivider {
+                result.append(Tile(id: "divider:trailing", content: .divider))
+                result.append(contentsOf: trailingSectionTiles)
+            }
+        }
+
+        if !keepsEmptyTrailingDivider {
+            while result.last?.content == .divider {
+                result.removeLast()
+            }
+        }
+
         // Theme-level layout insertions apply after the editor-preview
         // merge: applying them in `TileStore.rebuildTiles` would lose
         // anything anchored past `divider:trailing` because this
         // method re-builds that section from `previewTrailingSectionTiles`.
         return TileStore.applyingThemeLayoutInsertions(to: result)
+    }
+
+    /// See `keepsEmptyTrailingDivider(editModeActive:isDragging:)`.
+    private var keepsEmptyTrailingDivider: Bool {
+        Self.keepsEmptyTrailingDivider(
+            editModeActive: editMode.isActive,
+            isDragging: dockDrag.kind != nil || editMode.paletteDrag != nil
+        )
+    }
+
+    /// With Trash hidden and nothing else past it, the trailing divider is
+    /// a stray line at the end of the dock. Edit mode and drags keep it as
+    /// the drop target for the empty section (issue #13). `MainWindow`
+    /// sizes the chrome with the same rule so the two stay in step.
+    static func keepsEmptyTrailingDivider(editModeActive: Bool, isDragging: Bool) -> Bool {
+        editModeActive || isDragging
     }
 
     private var pinnedTiles: [Tile] {
@@ -981,17 +1015,18 @@ struct TileContainerView: View {
         case .folder, .trash, .appFolder, .minimizedWindow, .launchpad, .startMenu, .spacer, .flexibleSpacer:
             return true
         case .widget(let widget):
-            return effectiveWidgetSpan(widget.span) == .one
+            return effectiveWidgetSpan(widget.span, kind: widget.kind) == .one
         case .smartStack(let stack):
-            return effectiveWidgetSpan(stack.span) == .one
+            return effectiveWidgetSpan(stack.span, kind: nil) == .one
         case .divider:
             return false
         }
     }
 
-    private func effectiveWidgetSpan(_ span: TileSpan) -> TileSpan {
+    private func effectiveWidgetSpan(_ span: TileSpan, kind: WidgetKind? = nil) -> TileSpan {
         Self.effectiveWidgetSpan(
             span,
+            kind: kind,
             tileSize: effectiveTileSize,
             isVertical: position.isVertical,
             compactWidgets: layout.compactsWidgetsForOverflow
@@ -1601,18 +1636,26 @@ struct TileContainerView: View {
     }
 
     private func isPointInPinnedDropRegion(_ positionValue: CGFloat) -> Bool {
-        guard let trailingBoundaryFrame = tileFrames[pinnedTrailingBoundaryTileID],
-              let lowerBound = pinnedDropRegionLowerBound else {
+        guard let lowerBound = pinnedDropRegionLowerBound else {
             return false
         }
 
-        let upperBound = projected(point: trailingBoundaryFrame.origin)
+        let upperBound: CGFloat
+        if let trailingBoundaryFrame = tileFrames[pinnedTrailingBoundaryTileID] {
+            upperBound = projected(point: trailingBoundaryFrame.origin)
+        } else if let contentEnd = tileFrames.values.map({ projected(point: $0.origin) + projected(size: $0.size) }).max() {
+            // An empty trailing section hides its divider outside edit mode
+            // and drags, so the pinned section runs to the end of the dock.
+            upperBound = contentEnd
+        } else {
+            return false
+        }
         return positionValue >= lowerBound && positionValue <= upperBound
     }
 
     /// Leading edge of the pinned drop region. Normally this is the trailing
-    /// edge of the fixed Finder fixture, so drops never land before it. Shelve
-    /// mode can hide the Finder tile, in which case there's nothing to anchor
+    /// edge of the fixed Finder fixture, so drops never land before it. The
+    /// Finder tile can be hidden, in which case there's nothing to anchor
     /// against, so fall back to the dock's leading content edge. Without this
     /// fallback the whole pinned section becomes undroppable (issue #13).
     private var pinnedDropRegionLowerBound: CGFloat? {
@@ -1632,8 +1675,8 @@ struct TileContainerView: View {
         }
 
         // With trailing tiles present the region spans from the divider's
-        // trailing edge to the last tile's trailing edge. Shelve mode can hide
-        // Trash and leave the trailing section empty, so there's no tile past
+        // trailing edge to the last tile's trailing edge. Hiding
+        // Trash can leave the trailing section empty, so there's no tile past
         // the divider to anchor against, and the dock shrinks to content,
         // leaving no empty space either. Treat the divider tile itself as the
         // drop target so widgets can still be dropped there (issue #13).
@@ -1884,16 +1927,22 @@ struct TileContainerView: View {
         case (false, .app(let app)) where app.displayedWidget != nil:
             CGSize(
                 width: spanExtent(
-                    for: effectiveWidgetSpan(app.displayedWidget?.span ?? .one, tileSize: tileSize, isVertical: false, compactWidgets: compactWidgets),
+                    for: effectiveWidgetSpan(
+                        app.displayedWidget?.span ?? .one,
+                        kind: app.displayedWidget?.kind,
+                        tileSize: tileSize,
+                        isVertical: false,
+                        compactWidgets: compactWidgets
+                    ),
                     baseTileSize: tileSize,
                     tileSpacing: tileSpacing
                 ),
                 height: tileHeight
             )
         case (false, .widget(let widget)):
-            CGSize(width: spanExtent(for: effectiveWidgetSpan(widget.span, tileSize: tileSize, isVertical: false, compactWidgets: compactWidgets), baseTileSize: tileSize, tileSpacing: tileSpacing), height: tileHeight)
+            CGSize(width: spanExtent(for: effectiveWidgetSpan(widget.span, kind: widget.kind, tileSize: tileSize, isVertical: false, compactWidgets: compactWidgets), baseTileSize: tileSize, tileSpacing: tileSpacing), height: tileHeight)
         case (false, .smartStack(let stack)):
-            CGSize(width: spanExtent(for: effectiveWidgetSpan(stack.span, tileSize: tileSize, isVertical: false, compactWidgets: compactWidgets), baseTileSize: tileSize, tileSpacing: tileSpacing), height: tileHeight)
+            CGSize(width: spanExtent(for: effectiveWidgetSpan(stack.span, kind: nil, tileSize: tileSize, isVertical: false, compactWidgets: compactWidgets), baseTileSize: tileSize, tileSpacing: tileSpacing), height: tileHeight)
         case (false, _):
             CGSize(width: tileSize, height: tileHeight)
         case (true, .divider):
@@ -1902,21 +1951,41 @@ struct TileContainerView: View {
             CGSize(
                 width: tileHeight,
                 height: spanExtent(
-                    for: effectiveWidgetSpan(app.displayedWidget?.span ?? .one, tileSize: tileSize, isVertical: true, compactWidgets: compactWidgets),
+                    for: effectiveWidgetSpan(
+                        app.displayedWidget?.span ?? .one,
+                        kind: app.displayedWidget?.kind,
+                        tileSize: tileSize,
+                        isVertical: true,
+                        compactWidgets: compactWidgets
+                    ),
                     baseTileSize: tileSize,
                     tileSpacing: tileSpacing
                 )
             )
         case (true, .widget(let widget)):
-            CGSize(width: tileHeight, height: spanExtent(for: effectiveWidgetSpan(widget.span, tileSize: tileSize, isVertical: true, compactWidgets: compactWidgets), baseTileSize: tileSize, tileSpacing: tileSpacing))
+            CGSize(width: tileHeight, height: spanExtent(for: effectiveWidgetSpan(widget.span, kind: widget.kind, tileSize: tileSize, isVertical: true, compactWidgets: compactWidgets), baseTileSize: tileSize, tileSpacing: tileSpacing))
         case (true, .smartStack(let stack)):
-            CGSize(width: tileHeight, height: spanExtent(for: effectiveWidgetSpan(stack.span, tileSize: tileSize, isVertical: true, compactWidgets: compactWidgets), baseTileSize: tileSize, tileSpacing: tileSpacing))
+            CGSize(width: tileHeight, height: spanExtent(for: effectiveWidgetSpan(stack.span, kind: nil, tileSize: tileSize, isVertical: true, compactWidgets: compactWidgets), baseTileSize: tileSize, tileSpacing: tileSpacing))
         case (true, _):
             CGSize(width: tileHeight, height: tileSize)
         }
     }
 
-    private static func effectiveWidgetSpan(_ span: TileSpan, tileSize: CGFloat, isVertical: Bool, compactWidgets: Bool) -> TileSpan {
+    static func effectiveWidgetSpan(
+        _ span: TileSpan,
+        kind: WidgetKind?,
+        tileSize: CGFloat = 0,
+        isVertical: Bool,
+        compactWidgets: Bool
+    ) -> TileSpan {
+        if kind == .docky(.modeSwitcher) {
+            if isVertical { return .one }
+            if !ModeStore.shared.showsAdjacentModesInSwitcher { return .one }
+            if compactWidgets {
+                return span == .one ? .one : .three
+            }
+            return span
+        }
         if compactWidgets || isVertical {
             return .one
         }
@@ -1961,9 +2030,18 @@ struct TileContainerView: View {
         paletteDrag: DockEditPaletteDrag?,
         paletteDropDestination: DockEditDropDestination?,
         externalAppDropPreview: AppTile? = nil,
-        externalFolderDropPreview: FolderTile? = nil
+        externalFolderDropPreview: FolderTile? = nil,
+        keepsEmptyTrailingDivider: Bool = true
     ) -> [Tile] {
         var previewTiles = tiles
+
+        // Mirrors `displayTiles`: a trailing divider with nothing past it
+        // isn't rendered, so it mustn't take room in the chrome either.
+        if !keepsEmptyTrailingDivider {
+            while previewTiles.last?.content == .divider {
+                previewTiles.removeLast()
+            }
+        }
 
         if let externalAppDropPreview {
             let insertionIndex = previewTiles.firstIndex(where: { $0.id == "divider:trailing" }) ?? previewTiles.count

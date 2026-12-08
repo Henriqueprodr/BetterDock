@@ -52,40 +52,32 @@ struct AppFolderTileView: View {
         }
     }
 
-    private var groupedOpenedAppSpan: Int {
-        max(openedAppCount, 0) + 1
-    }
+    /// Along the dock axis the backdrop clears the outer icons; across it
+    /// the box hugs them so it stops short of the running indicators.
+    private static let groupedOpenedBackdropAxisPadding: CGFloat = 4
+    private static let groupedOpenedBackdropCrossPadding: CGFloat = 2
+    private static let groupedOpenedBackdropOpacity: Double = 0.07
 
     private var tileSize: CGFloat {
         layout.scaled(dockSettings.displayTileSize)
+    }
+
+    /// Matches the stack spacing `TileContainerView` lays tiles out with.
+    private var tileSpacing: CGFloat {
+        layout.scaled(preferences.effectiveTileSpacing)
     }
 
     private var position: ResolvedDockWindowPosition {
         preferences.windowPosition.resolved(systemOrientation: dockSettings.orientation)
     }
 
-    private var groupedOpenedBackdropExtent: CGFloat {
-        (CGFloat(groupedOpenedAppSpan) * tileSize) - 4
-    }
-
-    private var groupedOpenedBackdropOffset: CGFloat {
-        (groupedOpenedBackdropExtent / 2) - (tileSize / 2) - 2
-    }
-
-    private var groupedOpenedBackdropHorizontalXOffset: CGFloat {
-        groupedOpenedBackdropOffset + (position == .bottom ? 3 : 0)
-    }
-
-    private func groupedOpenedBackdropCrossAxisExtent(in size: CGSize) -> CGFloat? {
-        guard position.isVertical else {
-            return nil
-        }
-
-        return size.width + 8
-    }
-
-    private var groupedOpenedBackdropVerticalYOffset: CGFloat {
-        position.isVertical ? 3 : 0
+    /// How far the grouped apps reach past the folder along the dock axis:
+    /// one tile plus one stack spacing per app. This view's frame is the
+    /// folder's visible icon (already inset by the tile chrome, like the
+    /// app icons beside it), so adding this lands on the last app's
+    /// visible edge.
+    private var groupedOpenedAppsAxisLength: CGFloat {
+        CGFloat(max(openedAppCount, 0)) * (tileSize + tileSpacing)
     }
 
     private var isInlineExpanded: Bool {
@@ -121,19 +113,21 @@ struct AppFolderTileView: View {
     @ViewBuilder
     private var content: some View {
         GeometryReader { geo in
+            let axisPadding = Self.groupedOpenedBackdropAxisPadding
+            let crossPadding = Self.groupedOpenedBackdropCrossPadding
+            let axisLength = position.isVertical ? geo.size.height : geo.size.width
+            let extent = axisLength + groupedOpenedAppsAxisLength + axisPadding * 2
             displayContent(in: geo.size)
                 .background(
-                    Color.primary.opacity(showsBackdrop ? 0.2 : 0)
+                    Color.primary.opacity(showsBackdrop ? Self.groupedOpenedBackdropOpacity : 0)
                         .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-                        .padding(.top, position.isVertical ? 0 : -4)
-                        .padding(.bottom, position.isVertical ? 0 : -3)
                         .frame(
-                            width: position.isVertical ? groupedOpenedBackdropCrossAxisExtent(in: geo.size) : groupedOpenedBackdropExtent,
-                            height: position.isVertical ? groupedOpenedBackdropExtent : nil
+                            width: position.isVertical ? geo.size.width + crossPadding * 2 : extent,
+                            height: position.isVertical ? extent : geo.size.height + crossPadding * 2
                         )
                         .offset(
-                            x: position.isVertical ? 0 : groupedOpenedBackdropHorizontalXOffset,
-                            y: position.isVertical ? groupedOpenedBackdropOffset + groupedOpenedBackdropVerticalYOffset : 0
+                            x: position.isVertical ? 0 : groupedOpenedAppsAxisLength / 2,
+                            y: position.isVertical ? groupedOpenedAppsAxisLength / 2 : 0
                         )
                 )
         }
@@ -181,16 +175,20 @@ struct AppFolderTileView: View {
         let gap = min(size.width, size.height) * (preferences.effectiveTileClipShape == .circle ? 0 : 0.06)
 
         return ZStack {
-            Color.clear
-                .background(.ultraThinMaterial)
-                .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(.white.opacity(0.1), lineWidth: 1)
-                }
-                .dockyGlassBorder(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .padding(.top, 1)
-                .padding(.bottom, 2)
+            // The grouped-apps backdrop already frames the folder; a second
+            // card inside it just stacks boxes.
+            if !showsBackdrop {
+                Color.clear
+                    .background(.ultraThinMaterial)
+                    .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(.white.opacity(0.1), lineWidth: 1)
+                    }
+                    .dockyGlassBorder(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .padding(.top, 1)
+                    .padding(.bottom, 2)
+            }
 
             VStack(spacing: gap) {
                 ForEach(0..<2, id: \.self) { row in

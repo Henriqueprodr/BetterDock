@@ -989,12 +989,21 @@ struct TileView: View {
         renderedTileSize ?? layout.scaled(dockSettings.displayTileSize)
     }
 
-    private func renderedWidgetSpan(for span: TileSpan) -> TileSpan {
-        if layout.compactsWidgetsForOverflow || position.isVertical {
-            return .one
-        }
+    private func renderedWidgetSpan(for span: TileSpan, kind: WidgetKind? = nil) -> TileSpan {
+        TileContainerView.effectiveWidgetSpan(
+            span,
+            kind: kind ?? tileWidgetKind,
+            isVertical: position.isVertical,
+            compactWidgets: layout.compactsWidgetsForOverflow
+        )
+    }
 
-        return span
+    private var tileWidgetKind: WidgetKind? {
+        switch tile.content {
+        case .widget(let widget): widget.kind
+        case .app(let app): app.displayedWidget?.kind
+        default: nil
+        }
     }
 
     private var availableWidgetSpans: [TileSpan] {
@@ -2344,7 +2353,13 @@ struct TileView: View {
     private func handleWidgetTap(_ widget: WidgetTile) {
         switch widget.kind {
         case .calendar:
-            WorkspaceService.shared.activateOrOpen(bundleIdentifier: WidgetOwnerBundleIdentifiers.calendar)
+            WidgetExpansionWindowController.shared.togglePinned(
+                widget: widget,
+                sourceTileID: tile.id,
+                sourceFrame: globalTileFrame,
+                cornerRadius: nonAppTileCornerRadius,
+                renderedSpan: expandableWidgetRenderedSpan
+            )
         case .calendarDate:
             WorkspaceService.shared.activateOrOpen(bundleIdentifier: WidgetOwnerBundleIdentifiers.calendar)
         case .reminders:
@@ -2378,8 +2393,18 @@ struct TileView: View {
             }
         case .external:
             break
-        case .docky:
-            DockyWidgets.handleTap(widget)
+        case .docky(let id):
+            if id == .nudgeTasks || id == .nudgeAgenda || id == .quickTimer {
+                WidgetExpansionWindowController.shared.togglePinned(
+                    widget: widget,
+                    sourceTileID: tile.id,
+                    sourceFrame: globalTileFrame,
+                    cornerRadius: nonAppTileCornerRadius,
+                    renderedSpan: expandableWidgetRenderedSpan
+                )
+            } else {
+                DockyWidgets.handleTap(widget)
+            }
         }
     }
 
