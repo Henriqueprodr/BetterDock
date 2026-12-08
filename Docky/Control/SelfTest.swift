@@ -137,15 +137,6 @@ enum SelfTest {
                 print("  · \(String(format: "%.2f", Date().timeIntervalSince(started)))s → \(String(describing: result ?? nil))")
                 check(result??.modeID == "writing", "Foundation Models puts a Scrivener draft in Writing")
             }
-            let ollama = OllamaClassifier()
-            let ollamaAvailable = blocking { await ollama.isAvailable() } ?? false
-            print("  · Ollama available: \(ollamaAvailable) (model \(ollama.model))")
-            if ollamaAvailable {
-                let started = Date()
-                let result = blocking { await ollama.classify(activity: ambiguous, modes: modes, active: writing) }
-                print("  · \(String(format: "%.2f", Date().timeIntervalSince(started)))s → \(String(describing: result ?? nil))")
-                check(result??.modeID == "writing", "Ollama puts a Scrivener draft in Writing")
-            }
         }
 
         if includeClaude {

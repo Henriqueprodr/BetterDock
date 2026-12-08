@@ -2,17 +2,15 @@
 //  ActivityClassifier.swift
 //  Docky
 //
-//  The free, on-device replacement for a hosted decision model. Three
-//  tiers, cheapest first:
+//  Decides which mode the frontmost activity belongs to. Three tiers,
+//  cheapest first:
 //
 //   1. Rules: the mode files' app/site lists, sender allow-lists and
 //      deadline keywords. Microseconds; decides most events.
 //   2. Apple Foundation Models (macOS 26, Apple Intelligence on): the
 //      on-device ~3B model with guided generation. Free and offline.
-//   3. Ollama (local, e.g. gemma4) when Apple Intelligence is unavailable.
-//
-//  Claude is deliberately not in this path: it's slower and uses
-//  subscription quota, so it's reserved for authoring modes and digests.
+//   3. Claude through the user's subscription, for activity only (never
+//      notification text), rate-capped and cached per app/site/title.
 //
 
 import Foundation
@@ -33,7 +31,7 @@ nonisolated struct ActivitySnapshot: Equatable, Sendable {
 }
 
 nonisolated enum ClassifierTier: String, Codable, Sendable {
-    case rules, foundationModels, ollama, claude, cache, none
+    case rules, foundationModels, claude, cache, none
 }
 
 nonisolated struct ActivityVerdict: Codable, Equatable, Sendable {
@@ -260,13 +258,12 @@ final class ClassifierRouter {
     static let shared = ClassifierRouter()
 
     enum Strategy: String, CaseIterable, Identifiable {
-        case auto, localOnly, preferOllama, rulesOnly
+        case auto, localOnly, rulesOnly
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .auto: "Rules → Apple Intelligence → Ollama → Claude"
-            case .localOnly: "Rules → Apple Intelligence → Ollama (never leaves the Mac)"
-            case .preferOllama: "Rules → Ollama → Apple Intelligence → Claude"
+            case .auto: "Rules → Apple Intelligence → Claude"
+            case .localOnly: "Rules → Apple Intelligence (never leaves the Mac)"
             case .rulesOnly: "Rules only"
             }
         }
@@ -284,18 +281,25 @@ final class ClassifierRouter {
 
     private let rules = RuleClassifier()
     private let foundation = FoundationModelsClassifier()
-    private let ollama = OllamaClassifier()
     private let claude = ClaudeClassifier()
     private var activityCache: [String: ActivityVerdict] = [:]
     private var cacheOrder: [String] = []
 
-    private init() {}
+    private init() {
+        // Ollama was removed: drop its settings, and a "prefer Ollama"
+        // order falls back to the default.
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "docky.ai.ollamaModel")
+        defaults.removeObject(forKey: "docky.ai.ollamaURL")
+        if defaults.string(forKey: Self.strategyKey) == "preferOllama" {
+            defaults.removeObject(forKey: Self.strategyKey)
+        }
+    }
 
     private var modelTiers: [ActivityClassifying] {
         switch strategy {
-        case .auto: [foundation, ollama, claude]
-        case .localOnly: [foundation, ollama]
-        case .preferOllama: [ollama, foundation, claude]
+        case .auto: [foundation, claude]
+        case .localOnly: [foundation]
         case .rulesOnly: []
         }
     }
@@ -312,7 +316,6 @@ final class ClassifierRouter {
     func refreshAvailability() async {
         availability[.rules] = true
         availability[.foundationModels] = await foundation.isAvailable()
-        availability[.ollama] = await ollama.isAvailable()
         availability[.claude] = await claude.isAvailable()
         foundationUnavailableReason = FoundationModelsClassifier.unavailableReason()
     }

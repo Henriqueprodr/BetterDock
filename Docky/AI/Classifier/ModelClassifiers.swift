@@ -2,13 +2,12 @@
 //  ModelClassifiers.swift
 //  Docky
 //
-//  Model tiers for the classifier: Apple's on-device Foundation Model and
-//  a local Ollama model (free, private), then Claude through the user's
-//  subscription as the last resort for activity the local tiers can't
-//  judge. Claude sees app names, window titles and website hosts only.
+//  Model tiers for the classifier: Apple's on-device Foundation Model
+//  (free, private, run by macOS), then Claude through the user's
+//  subscription as the last resort for activity it can't judge. Claude
+//  sees app names, window titles and website hosts only.
 //
 
-import AppKit
 import Foundation
 #if canImport(FoundationModels)
 import FoundationModels
@@ -146,153 +145,6 @@ struct FoundationModelsClassifier: ActivityClassifying {
             LanguageModelSession(model: SystemLanguageModel(useCase: .contentTagging)).prewarm()
         }
         #endif
-    }
-}
-
-// MARK: - Ollama
-
-final class OllamaAvailability {
-    static let shared = OllamaAvailability()
-    private var lastCheck: Date = .distantPast
-    private var lastResult = false
-    /// Installed models, smallest first.
-    private(set) var installedModels: [String] = []
-
-    private var launchAttemptedAt: Date?
-
-    func isAvailable(baseURL: URL) async -> Bool {
-        if Date().timeIntervalSince(lastCheck) < 60 { return lastResult }
-        lastCheck = Date()
-        var tags = await fetchTags(baseURL: baseURL)
-        if tags == nil, await launchOllamaIfInstalled(baseURL: baseURL) {
-            tags = await fetchTags(baseURL: baseURL)
-        }
-        guard let data = tags else {
-            lastResult = false
-            return false
-        }
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let models = json["models"] as? [[String: Any]] {
-            installedModels = models
-                .sorted { (($0["size"] as? NSNumber)?.int64Value ?? .max) < (($1["size"] as? NSNumber)?.int64Value ?? .max) }
-                .compactMap { $0["name"] as? String }
-        }
-        lastResult = !installedModels.isEmpty
-        return lastResult
-    }
-
-    private func fetchTags(baseURL: URL) async -> Data? {
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
-        request.timeoutInterval = 0.6
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return data
-    }
-
-    /// Starts Ollama.app in the background (local server only, at most
-    /// once every 10 minutes) and waits up to 8s for it to answer.
-    private func launchOllamaIfInstalled(baseURL: URL) async -> Bool {
-        guard baseURL.host == "127.0.0.1" || baseURL.host == "localhost",
-              launchAttemptedAt.map({ Date().timeIntervalSince($0) > 600 }) ?? true,
-              let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.electron.ollama")
-                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "ai.ollama.ollama")
-                ?? ["/Applications/Ollama.app"].map(URL.init(fileURLWithPath:)).first(where: { FileManager.default.fileExists(atPath: $0.path) })
-        else { return false }
-        launchAttemptedAt = Date()
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = false
-        configuration.addsToRecentItems = false
-        _ = try? await NSWorkspace.shared.openApplication(at: appURL, configuration: configuration)
-        for _ in 0..<16 {
-            try? await Task.sleep(for: .milliseconds(500))
-            if await fetchTags(baseURL: baseURL) != nil { return true }
-        }
-        return false
-    }
-
-    /// The configured model if it's installed (with or without a tag),
-    /// otherwise the smallest installed model: classification needs speed,
-    /// not size.
-    func resolve(_ configured: String) -> String {
-        if installedModels.contains(configured) { return configured }
-        if let tagged = installedModels.first(where: { $0.hasPrefix(configured + ":") }) { return tagged }
-        return installedModels.first ?? configured
-    }
-}
-
-struct OllamaClassifier: ActivityClassifying {
-    let tier = ClassifierTier.ollama
-
-    static let modelKey = "docky.ai.ollamaModel"
-    static let baseURLKey = "docky.ai.ollamaURL"
-
-    var model: String {
-        UserDefaults.standard.string(forKey: Self.modelKey).flatMap { $0.isEmpty ? nil : $0 } ?? "gemma4"
-    }
-
-    var baseURL: URL {
-        UserDefaults.standard.string(forKey: Self.baseURLKey).flatMap(URL.init(string:)) ?? URL(string: "http://127.0.0.1:11434")!
-    }
-
-    func isAvailable() async -> Bool {
-        await OllamaAvailability.shared.isAvailable(baseURL: baseURL)
-    }
-
-    func classify(activity: ActivitySnapshot, modes: [FocusMode], active: FocusMode?) async -> ActivityVerdict? {
-        guard let object = await chat(ClassifierPrompt.activity(activity, modes: modes, active: active), schema: ClassifierPrompt.activitySchema) else {
-            return nil
-        }
-        let modeID = (object["modeID"] as? String).flatMap { $0 == "none" ? nil : $0 }
-        return ActivityVerdict(
-            modeID: modeID,
-            onTask: active == nil ? nil : object["onTask"] as? Bool,
-            confidence: (object["confidence"] as? NSNumber)?.doubleValue ?? 0.5,
-            tier: tier,
-            reason: object["reason"] as? String ?? ""
-        )
-    }
-
-    func classify(notification: IncomingNotification, modes: [FocusMode], active: FocusMode?) async -> NotificationVerdict? {
-        guard let object = await chat(ClassifierPrompt.notification(notification, modes: modes), schema: ClassifierPrompt.notificationSchema) else {
-            return nil
-        }
-        return NotificationVerdict(
-            urgency: (object["urgency"] as? String).flatMap(NotificationVerdict.Urgency.init(rawValue:)) ?? .normal,
-            deadline: (object["deadline"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-            relevantModeID: (object["modeID"] as? String).flatMap { $0 == "none" ? nil : $0 },
-            summary: object["summary"] as? String,
-            tier: tier
-        )
-    }
-
-    private func chat(_ prompt: String, schema: [String: Any]) async -> [String: Any]? {
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/chat"))
-        request.httpMethod = "POST"
-        // Generous enough for a cold model load; later calls take well under a second.
-        request.timeoutInterval = 30
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = [
-            "model": OllamaAvailability.shared.resolve(model),
-            "stream": false,
-            // Thinking models (gemma4, qwen3) otherwise reason for 300+
-            // tokens first: ~12s per event instead of under a second.
-            "think": false,
-            "format": schema,
-            // Unload soon after the last event so a large model doesn't sit in RAM.
-            "keep_alive": "3m",
-            "options": ["temperature": 0],
-            "messages": [["role": "user", "content": prompt]],
-        ]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let message = json["message"] as? [String: Any],
-              let content = message["content"] as? String,
-              let contentData = content.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: contentData) as? [String: Any]
-        else { return nil }
-        return object
     }
 }
 
