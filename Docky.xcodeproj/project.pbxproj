@@ -256,7 +256,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Bundle Config/Local/GoogleOAuthClient.json when it exists.\n# The file is a Google Desktop OAuth client (it contains a client\n# secret), so it is gitignored and never committed. Builds without it\n# work: users import their own client in Settings → Nudge.\nSRC=\"${SRCROOT}/Config/Local/GoogleOAuthClient.json\"\nDEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleOAuthClient.json\"\nif [ -f \"$SRC\" ]; then\n  cp \"$SRC\" \"$DEST\"\n  echo \"note: bundled local Google OAuth client\"\nelse\n  rm -f \"$DEST\"\nfi\n";
+			shellScript = "# Bundle Config/Local/GoogleOAuthClient.json when it exists.\n# The file is a Google Desktop OAuth client (it contains a client\n# secret), so it is gitignored and never committed. Builds without it\n# work: users import their own client in Settings → Nudge.\n# Distribution builds pass BUNDLE_LOCAL_OAUTH_CLIENT=NO (scripts/build.sh --zip).\nSRC=\"${SRCROOT}/Config/Local/GoogleOAuthClient.json\"\nDEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleOAuthClient.json\"\nif [ \"${BUNDLE_LOCAL_OAUTH_CLIENT:-YES}\" = \"YES\" ] && [ -f \"$SRC\" ]; then\n  cp \"$SRC\" \"$DEST\"\n  echo \"note: bundled local Google OAuth client\"\nelse\n  rm -f \"$DEST\"\nfi\n";
 		};
 		D0C10010BBBBBBBB00000001 /* Copy Bundled Themes */ = {
 			isa = PBXShellScriptBuildPhase;

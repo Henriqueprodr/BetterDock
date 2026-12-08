@@ -31,7 +31,7 @@
 
 ## Checklist
 
-- [ ] The `Docky` scheme builds without new warnings.
+- [ ] `scripts/build.sh` (or the `Docky` scheme) builds without new warnings, and `BetterDock ctl selftest` passes.
 - [ ] I tested the change on macOS 14.0 or later.
 - [ ] I granted/verified any required Accessibility and Screen Recording permissions where relevant.
 - [ ] Commit messages follow the `type(scope): summary` convention used in this repo.
