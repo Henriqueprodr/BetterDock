@@ -88,18 +88,62 @@ final class WindowPreviewWindowController: NSWindowController, ObservableObject 
         )
         guard didLoad else { return false }
 
+        show(
+            WindowPreviewWindowContent(sourceTileID: sourceTileID, preferredEdge: preferredEdge),
+            sourceTileID: sourceTileID,
+            bundleIdentifier: bundleIDs.count == 1 ? bundleIDs.first : nil,
+            sourceFrame: sourceFrame,
+            preferredEdge: preferredEdge
+        )
+        return true
+    }
+
+    /// Presents a list of modes in the same popover chrome as the window
+    /// list, for the mode strip's overflow ("…") button. Picking a row
+    /// switches to that mode.
+    func presentModes(
+        _ modes: [FocusMode],
+        sourceTileID: String,
+        sourceFrame: CGRect,
+        preferredEdge: NSRectEdge
+    ) {
+        guard !modes.isEmpty else { return }
+        // Drop any app's window list so a stale one can't resurface if the
+        // previous popover is still fading out.
+        if currentTileID != sourceTileID {
+            WindowPreviewService.shared.dismiss()
+        }
+        show(
+            ModeOverflowWindowContent(modes: modes, sourceTileID: sourceTileID, preferredEdge: preferredEdge),
+            sourceTileID: sourceTileID,
+            bundleIdentifier: nil,
+            sourceFrame: sourceFrame,
+            preferredEdge: preferredEdge
+        )
+    }
+
+    private func show<Content: View>(
+        _ content: Content,
+        sourceTileID: String,
+        bundleIdentifier: String?,
+        sourceFrame: CGRect,
+        preferredEdge: NSRectEdge
+    ) {
+        guard let window else { return }
+
         // Already showing for this tile — keep it, just refresh the frame in
         // case the dock layout shifted (magnification, edit mode exit, etc.).
         if currentTileID == sourceTileID, window.isVisible {
             activeSourceTileID = sourceTileID
             pendingDismissTask?.cancel()
             pendingDismissTask = nil
-            return true
+            return
         }
 
         currentTileID = sourceTileID
-        currentBundleIdentifier = bundleIDs.count == 1 ? bundleIDs.first : nil
+        currentBundleIdentifier = bundleIdentifier
         activeSourceTileID = sourceTileID
+        isPreviewHovered = false
         pendingDismissTask?.cancel()
         pendingDismissTask = nil
         dismissAnimationTask?.cancel()
@@ -112,7 +156,7 @@ final class WindowPreviewWindowController: NSWindowController, ObservableObject 
         // size (one-card thumbnail layouts are narrower than 240pt, and
         // NSHostingView would otherwise top-leading-align the content,
         // leaving the visible card offset from the source tile's midX).
-        let sizingHostingView = NSHostingView(rootView: WindowPreviewWindowContent(sourceTileID: sourceTileID))
+        let sizingHostingView = NSHostingView(rootView: content)
         sizingHostingView.layoutSubtreeIfNeeded()
         let fittingSize = sizingHostingView.fittingSize
         let windowSize = CGSize(
@@ -120,7 +164,7 @@ final class WindowPreviewWindowController: NSWindowController, ObservableObject 
             height: max(fittingSize.height, 80)
         )
         let hostingView = NSHostingView(
-            rootView: WindowPreviewWindowContent(sourceTileID: sourceTileID)
+            rootView: content
                 .frame(width: windowSize.width, height: windowSize.height)
         )
 
@@ -144,8 +188,6 @@ final class WindowPreviewWindowController: NSWindowController, ObservableObject 
             window.animator().setFrame(finalFrame, display: true)
             window.animator().alphaValue = 1
         }
-
-        return true
     }
 
     func dismiss(sourceTileID: String) {
@@ -258,42 +300,44 @@ final class WindowPreviewWindowController: NSWindowController, ObservableObject 
         // and centered docks see an X offset (bottom docks happened to work by
         // coincidence when the tile sat at the dock window's vertical center).
         let sourceFrame = convertToScreen(originalSourceFrame)
+        let dockChrome = heldMainWindow?.chromeScreenFrame() ?? sourceFrame
         let screen = NSScreen.screens.first { $0.visibleFrame.intersects(sourceFrame) } ?? NSScreen.main
         guard let visibleFrame = screen?.visibleFrame else {
-            return CGPoint(x: sourceFrame.midX - size.width / 2, y: sourceFrame.maxY)
+            return CGPoint(x: sourceFrame.midX - size.width / 2, y: max(sourceFrame.maxY, dockChrome.maxY))
         }
 
         switch preferredEdge {
         case .maxY:
-            // Dock at bottom — preview above.
-            let proposedY = sourceFrame.maxY
+            // Dock at bottom — preview above the dock chrome (content adds a
+            // transparent hover-bridge margin on its bottom edge).
+            let proposedY = max(sourceFrame.maxY, dockChrome.maxY)
             let y = proposedY + size.height <= visibleFrame.maxY
                 ? proposedY
-                : max(visibleFrame.minY, sourceFrame.minY - size.height)
+                : max(visibleFrame.minY, min(sourceFrame.minY, dockChrome.minY) - size.height)
             let x = clamp(sourceFrame.midX - size.width / 2, visibleFrame: visibleFrame, size: size, axis: .x)
             return CGPoint(x: x, y: y)
         case .minY:
-            // Dock at top — preview below.
-            let proposedY = sourceFrame.minY - size.height
-            let y = proposedY >= visibleFrame.minY ? proposedY : sourceFrame.maxY
+            // Dock at top — preview below the dock chrome.
+            let proposedY = min(sourceFrame.minY, dockChrome.minY) - size.height
+            let y = proposedY >= visibleFrame.minY ? proposedY : max(sourceFrame.maxY, dockChrome.maxY)
             let x = clamp(sourceFrame.midX - size.width / 2, visibleFrame: visibleFrame, size: size, axis: .x)
             return CGPoint(x: x, y: y)
         case .maxX:
-            // Dock on left — preview to the right.
-            let proposedX = sourceFrame.maxX
+            // Dock on left — preview to the right of the dock chrome.
+            let proposedX = max(sourceFrame.maxX, dockChrome.maxX)
             let x = proposedX + size.width <= visibleFrame.maxX
                 ? proposedX
-                : max(visibleFrame.minX, sourceFrame.minX - size.width)
+                : max(visibleFrame.minX, min(sourceFrame.minX, dockChrome.minX) - size.width)
             let y = clamp(sourceFrame.midY - size.height / 2, visibleFrame: visibleFrame, size: size, axis: .y)
             return CGPoint(x: x, y: y)
         case .minX:
-            // Dock on right — preview to the left.
-            let proposedX = sourceFrame.minX - size.width
-            let x = proposedX >= visibleFrame.minX ? proposedX : sourceFrame.maxX
+            // Dock on right — preview to the left of the dock chrome.
+            let proposedX = min(sourceFrame.minX, dockChrome.minX) - size.width
+            let x = proposedX >= visibleFrame.minX ? proposedX : max(sourceFrame.maxX, dockChrome.maxX)
             let y = clamp(sourceFrame.midY - size.height / 2, visibleFrame: visibleFrame, size: size, axis: .y)
             return CGPoint(x: x, y: y)
         @unknown default:
-            return CGPoint(x: sourceFrame.midX - size.width / 2, y: sourceFrame.maxY)
+            return CGPoint(x: sourceFrame.midX - size.width / 2, y: max(sourceFrame.maxY, dockChrome.maxY))
         }
     }
 
@@ -336,14 +380,255 @@ final class WindowPreviewWindowController: NSWindowController, ObservableObject 
 /// uses to bridge tile hover and detached-window hover.
 private struct WindowPreviewWindowContent: View {
     let sourceTileID: String
+    let preferredEdge: NSRectEdge
 
     var body: some View {
         WindowPreviewView()
             .contentShape(Rectangle())
-            .padding(.bottom, 8)
+            .padding(dockBridgeEdge(for: preferredEdge), 10)
             .onHover { isHovering in
                 WindowPreviewWindowController.shared.setPreviewHovered(isHovering, sourceTileID: sourceTileID)
             }
+    }
+}
+
+/// The mode strip's overflow list, in the window list's crisp nested-card
+/// glass chrome and with the same hover contract.
+private struct ModeOverflowWindowContent: View {
+    let modes: [FocusMode]
+    let sourceTileID: String
+    let preferredEdge: NSRectEdge
+
+    var body: some View {
+        ModeOverflowListView(modes: modes)
+            .contentShape(Rectangle())
+            .padding(dockBridgeEdge(for: preferredEdge), 10)
+            .onHover { isHovering in
+                WindowPreviewWindowController.shared.setPreviewHovered(isHovering, sourceTileID: sourceTileID)
+            }
+    }
+}
+
+private func dockBridgeEdge(for preferredEdge: NSRectEdge) -> Edge.Set {
+    switch preferredEdge {
+    case .maxY: .bottom
+    case .minY: .top
+    case .maxX: .leading
+    case .minX: .trailing
+    @unknown default: .bottom
+    }
+}
+
+private struct ModeOverflowListView: View {
+    let modes: [FocusMode]
+
+    @Bindable private var store = ModeStore.shared
+    @Bindable private var hub = NotificationHub.shared
+    @State private var selectedModeID: String?
+
+    var body: some View {
+        PreviewListContainer(
+            items: modes,
+            id: \.id,
+            selectedID: selectedModeID,
+            listWidth: 252,
+            rowHeight: 46,
+            showsOuterBorder: true
+        ) { mode, isSelected, topRadius, bottomRadius in
+            PreviewListRowChrome(
+                title: mode.name,
+                subtitle: subtitle(for: mode),
+                isSelected: isSelected,
+                showsRestingBorder: true,
+                topCornerRadius: topRadius,
+                bottomCornerRadius: bottomRadius
+            ) {
+                ZStack {
+                    Circle().fill(Color(hex: mode.color) ?? .accentColor)
+                    Image(systemName: mode.resolvedSymbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .onHover { isHovering in
+                if isHovering {
+                    selectedModeID = mode.id
+                }
+            }
+            .onTapGesture {
+                StartMenuService.shared.dismiss()
+                WindowPreviewWindowController.shared.dismissCurrent()
+                ModeStore.shared.requestSwitch(to: mode.id, source: .user)
+            }
+        }
+    }
+
+    private func subtitle(for mode: FocusMode) -> String? {
+        let held = hub.heldCount(forMode: mode.id)
+        if held > 0 {
+            return held == 1
+                ? String(localized: "1 held notification")
+                : String(localized: "\(held) held notifications")
+        }
+        let wait = store.isFocusModeEnabled ? Int(mode.resolvedFrictionSeconds) : 0
+        if wait > 0 {
+            return String(localized: "\(wait)s wait to enter")
+        }
+        return nil
+    }
+}
+
+// MARK: - Shared list chrome
+
+/// The list-layout popover container: a scrolling stack of rows on the
+/// frosted panel, with the first/last rows' outer corners following the
+/// panel's corner radius.
+private struct PreviewListContainer<Item: Identifiable, ID: Hashable, Row: View>: View {
+    let items: [Item]
+    let id: KeyPath<Item, ID>
+    let selectedID: ID?
+    var listWidth: CGFloat = 360
+    var rowHeight: CGFloat = 52
+    var showsOuterBorder: Bool = false
+    @ViewBuilder let row: (_ item: Item, _ isSelected: Bool, _ topCornerRadius: CGFloat, _ bottomCornerRadius: CGFloat) -> Row
+
+    static var cornerRadius: CGFloat { 16 }
+    static var interiorPadding: CGFloat { 8 }
+    static var maxVisibleRows: Int { 8 }
+
+    private var edgeRowCornerRadius: CGFloat {
+        max(0, Self.cornerRadius - Self.interiorPadding)
+    }
+    private var innerRowCornerRadius: CGFloat {
+        edgeRowCornerRadius / 2
+    }
+
+    var body: some View {
+        ScrollViewReader { scrollProxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 4) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        let itemID = item[keyPath: id]
+                        row(
+                            item,
+                            itemID == selectedID,
+                            index == 0 ? edgeRowCornerRadius : innerRowCornerRadius,
+                            index == items.count - 1 ? edgeRowCornerRadius : innerRowCornerRadius
+                        )
+                        .frame(height: rowHeight)
+                        .id(itemID)
+                    }
+                }
+                .padding(Self.interiorPadding)
+            }
+            .frame(width: listWidth)
+            .frame(maxHeight: CGFloat(Self.maxVisibleRows) * rowHeight + 24)
+            .fixedSize(horizontal: true, vertical: true)
+            .background(Color.black.opacity(showsOuterBorder ? 0.34 : 0))
+            .background(.primary.opacity(0.18))
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+            .overlay {
+                if showsOuterBorder {
+                    RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                        .strokeBorder(.white.opacity(0.14), lineWidth: 1)
+                }
+            }
+            .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+            .onChange(of: selectedID) { selection in
+                guard let selection else { return }
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    scrollProxy.scrollTo(selection, anchor: .center)
+                }
+            }
+        }
+    }
+}
+
+/// One list row: icon, title over subtitle, optional trailing accessory,
+/// and the selection highlight.
+private struct PreviewListRowChrome<Icon: View, Trailing: View>: View {
+    let title: String
+    let subtitle: String?
+    let isSelected: Bool
+    var showsRestingBorder: Bool = false
+    let topCornerRadius: CGFloat
+    let bottomCornerRadius: CGFloat
+    @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let trailing: () -> Trailing
+
+    private let iconSize: CGFloat = 28
+
+    init(
+        title: String,
+        subtitle: String?,
+        isSelected: Bool,
+        showsRestingBorder: Bool = false,
+        topCornerRadius: CGFloat,
+        bottomCornerRadius: CGFloat,
+        @ViewBuilder icon: @escaping () -> Icon,
+        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.isSelected = isSelected
+        self.showsRestingBorder = showsRestingBorder
+        self.topCornerRadius = topCornerRadius
+        self.bottomCornerRadius = bottomCornerRadius
+        self.icon = icon
+        self.trailing = trailing
+    }
+
+    var rowShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            cornerRadii: RectangleCornerRadii(
+                topLeading: topCornerRadius,
+                bottomLeading: bottomCornerRadius,
+                bottomTrailing: bottomCornerRadius,
+                topTrailing: topCornerRadius
+            ),
+            style: .continuous
+        )
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            icon()
+                .frame(width: iconSize, height: iconSize)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary.opacity(isSelected ? 1 : 0.88))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.primary.opacity(isSelected ? 0.78 : 0.56))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            trailing()
+        }
+        .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .background {
+            rowShape
+                .fill(isSelected ? .white.opacity(0.16) : (showsRestingBorder ? .white.opacity(0.05) : .clear))
+                .overlay {
+                    rowShape.strokeBorder(
+                        isSelected ? .white.opacity(0.28) : (showsRestingBorder ? .white.opacity(0.10) : .clear),
+                        lineWidth: 1
+                    )
+                }
+        }
+        .contentShape(rowShape)
+        .animation(.easeInOut(duration: 0.12), value: isSelected)
     }
 }
 
@@ -423,10 +708,7 @@ private struct WindowPreviewView: View {
     }
 
     private var listLayout: some View {
-        WindowPreviewListView(
-            cornerRadius: 16,
-            interiorPadding: interiorPadding
-        )
+        WindowPreviewListView()
     }
 }
 
@@ -588,56 +870,20 @@ private struct WindowPreviewCard: View {
 }
 
 private struct WindowPreviewListView: View {
-    let cornerRadius: CGFloat
-    let interiorPadding: CGFloat
-
     @ObservedObject private var preview = WindowPreviewService.shared
 
-    private let listWidth: CGFloat = 360
-    private let rowHeight: CGFloat = 52
-    private let maxVisibleRows: Int = 8
-
-    private var edgeRowCornerRadius: CGFloat {
-        max(0, cornerRadius - interiorPadding)
-    }
-    private var innerRowCornerRadius: CGFloat {
-        edgeRowCornerRadius / 2
-    }
-
     var body: some View {
-        ScrollViewReader { scrollProxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 2) {
-                    ForEach(Array(preview.windows.enumerated()), id: \.element.id) { index, window in
-                        let total = preview.windows.count
-                        let isFirst = index == 0
-                        let isLast = index == total - 1
-                        let topRadius = isFirst ? edgeRowCornerRadius : innerRowCornerRadius
-                        let bottomRadius = isLast ? edgeRowCornerRadius : innerRowCornerRadius
-                        WindowPreviewListRow(
-                            window: window,
-                            isSelected: window.windowIdentifier == preview.selectedWindowIdentifier,
-                            height: rowHeight,
-                            topCornerRadius: topRadius,
-                            bottomCornerRadius: bottomRadius
-                        )
-                        .id(window.windowIdentifier)
-                    }
-                }
-                .padding(interiorPadding)
-            }
-            .frame(width: listWidth)
-            .frame(maxHeight: CGFloat(maxVisibleRows) * rowHeight + 16)
-            .fixedSize(horizontal: true, vertical: true)
-            .background(.primary.opacity(0.18))
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .onChange(of: preview.selectedWindowIdentifier) { selection in
-                guard let selection else { return }
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    scrollProxy.scrollTo(selection, anchor: .center)
-                }
-            }
+        PreviewListContainer(
+            items: preview.windows,
+            id: \.windowIdentifier,
+            selectedID: preview.selectedWindowIdentifier
+        ) { window, isSelected, topRadius, bottomRadius in
+            WindowPreviewListRow(
+                window: window,
+                isSelected: isSelected,
+                topCornerRadius: topRadius,
+                bottomCornerRadius: bottomRadius
+            )
         }
     }
 }
@@ -645,63 +891,29 @@ private struct WindowPreviewListView: View {
 private struct WindowPreviewListRow: View {
     let window: AppWindow
     let isSelected: Bool
-    let height: CGFloat
     let topCornerRadius: CGFloat
     let bottomCornerRadius: CGFloat
 
     @ObservedObject private var preview = WindowPreviewService.shared
     @ObservedObject private var workspace = WorkspaceService.shared
 
-    private let iconSize: CGFloat = 28
-
-    private var rowShape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            cornerRadii: RectangleCornerRadii(
-                topLeading: topCornerRadius,
-                bottomLeading: bottomCornerRadius,
-                bottomTrailing: bottomCornerRadius,
-                topTrailing: topCornerRadius
-            ),
-            style: .continuous
-        )
-    }
-
     var body: some View {
-        HStack(spacing: 12) {
+        PreviewListRowChrome(
+            title: window.windowTitle,
+            subtitle: window.appDisplayName,
+            isSelected: isSelected,
+            topCornerRadius: topCornerRadius,
+            bottomCornerRadius: bottomCornerRadius
+        ) {
             Image(nsImage: IconCacheService.shared.displayedIcon(forBundleIdentifier: window.bundleIdentifier))
                 .resizable()
                 .interpolation(.high)
-                .frame(width: iconSize, height: iconSize)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(window.windowTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary.opacity(isSelected ? 1 : 0.85))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                Text(window.appDisplayName)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.primary.opacity(isSelected ? 0.75 : 0.5))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
+        } trailing: {
             if window.isMinimized {
                 Image(systemName: "minus.diamond.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.primary.opacity(0.55))
             }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: height)
-        .background {
-            rowShape
-                .fill(isSelected ? .white.opacity(0.16) : .clear)
-                .overlay {
-                    rowShape.strokeBorder(isSelected ? .white.opacity(0.28) : .clear, lineWidth: 1)
-                }
         }
         .background {
             ContextActionMenuPresenter(
@@ -709,7 +921,6 @@ private struct WindowPreviewListRow: View {
                 onPresentationChanged: preview.setContextMenuPresented
             )
         }
-        .contentShape(rowShape)
         .onHover { isHovering in
             if isHovering {
                 preview.selectWindow(withIdentifier: window.windowIdentifier)
@@ -718,7 +929,6 @@ private struct WindowPreviewListRow: View {
         .onTapGesture {
             WindowPreviewWindowController.shared.confirm(window)
         }
-        .animation(.easeInOut(duration: 0.12), value: isSelected)
     }
 
     private func contextActions(modifierFlags: NSEvent.ModifierFlags) -> [ContextAction] {
