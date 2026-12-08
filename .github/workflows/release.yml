@@ -1,0 +1,32 @@
+name: Release
+on:
+  push: { tags: ["v*"] }
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - name: Check the tag matches MARKETING_VERSION
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          have=$(grep -m1 -o 'MARKETING_VERSION = [^;]*' Docky.xcodeproj/project.pbxproj | awk '{print $3}')
+          [ "$want" = "$have" ] || { echo "tag $GITHUB_REF_NAME but MARKETING_VERSION is $have"; exit 1; }
+      # Universal Release, signed ad hoc with hardened runtime and the app's entitlements.
+      - name: Build
+        run: scripts/build.sh --zip
+      - name: Verify signature
+        run: codesign --verify --deep --strict --verbose=2 dist/BetterDock.app
+      - name: Checksums
+        run: cd dist && shasum -a 256 BetterDock-*.zip | tee SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/BetterDock-*.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

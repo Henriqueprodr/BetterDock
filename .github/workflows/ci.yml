@@ -1,0 +1,20 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  build:
+    # Needs the macOS 26 SDK (FoundationModels, Icon Composer-era asset catalog).
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - name: Build (Debug, unsigned)
+        run: >
+          xcodebuild -project Docky.xcodeproj -scheme Docky -configuration Debug
+          -destination 'generic/platform=macOS' -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO build
+      - name: Self-test
+        run: build/Build/Products/Debug/BetterDock.app/Contents/MacOS/BetterDock ctl selftest
