@@ -313,6 +313,7 @@ private final class StartMenuPanel: NSPanel {
 
 private struct StartMenuView: View {
     @ObservedObject private var recents = RecentFilesService.shared
+    @ObservedObject private var fileSearch = StartMenuSearchService.shared
     @ObservedObject private var launchpad = LaunchpadOverlayService.shared
     @ObservedObject private var recentApps = RecentAppsService.shared
     @ObservedObject private var service = StartMenuService.shared
@@ -437,6 +438,17 @@ private struct StartMenuView: View {
         }
         .animation(.easeInOut(duration: 0.18), value: service.showsAllApps)
         .onAppear { searchFocused = true }
+        .onChange(of: query) { newValue in
+            fileSearch.updateQuery(newValue)
+        }
+        .onChange(of: service.isPresented) { isPresented in
+            if isPresented {
+                searchFocused = true
+            } else {
+                query = ""
+                fileSearch.reset()
+            }
+        }
     }
 
     private var mainPanel: some View {
@@ -459,9 +471,15 @@ private struct StartMenuView: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        recentsSection
-                        homeSection
-                        appsSection
+                        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            recentsSection
+                            homeSection
+                            appsSection
+                        } else {
+                            searchResultsSection
+                            appsSection
+                            homeSection
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
@@ -498,13 +516,110 @@ private struct StartMenuView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .font(.system(size: 14, weight: .medium))
-            TextField("Search apps and recent files", text: $query)
+            TextField("Search apps, files, folders, or path", text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 15))
                 .focused($searchFocused)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13))
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
+    }
+
+    @ViewBuilder
+    private var searchResultsSection: some View {
+        let isPath = StartMenuSearchService.looksLikePath(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(isPath ? "Path Matches" : "Files & Folders")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                if fileSearch.isSearching {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 4)
+
+            if fileSearch.results.isEmpty && !fileSearch.isSearching {
+                Text("No matching files or folders")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+            } else {
+                VStack(spacing: 4) {
+                    ForEach(fileSearch.results) { item in
+                        searchResultRow(item)
+                    }
+                }
+            }
+        }
+    }
+
+    private func searchResultRow(_ item: StartMenuFileResult) -> some View {
+        Button {
+            NSWorkspace.shared.open(item.url)
+            StartMenuService.shared.dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                Image(nsImage: IconCacheService.shared.icon(forFileURL: item.url))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(item.displayName)
+                            .font(.system(size: 14))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if item.isDirectory {
+                            Text("Folder")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(Color.primary.opacity(0.08)))
+                        }
+                    }
+                    Text(item.displayParentPath)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Open") {
+                NSWorkspace.shared.open(item.url)
+                StartMenuService.shared.dismiss()
+            }
+            Button("Reveal in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([item.url])
+                StartMenuService.shared.dismiss()
+            }
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(item.url.path, forType: .string)
+            }
+        }
     }
 
     @ViewBuilder

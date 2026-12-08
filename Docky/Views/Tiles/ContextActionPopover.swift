@@ -230,6 +230,7 @@ struct ContextActionMenuPresenter: NSViewRepresentable {
         }
 
         private func popUpCartouche(menu: NSMenu, in view: NSView) {
+            StartMenuService.shared.dismiss()
             onPresentationChanged(true)
             defer { onPresentationChanged(false) }
             beginAutohideInterruption(for: view)
