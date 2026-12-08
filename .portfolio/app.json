@@ -1,0 +1,40 @@
+{
+  "slug": "betterdock",
+  "name": "BetterDock",
+  "monogram": "Bd",
+  "repo": { "owner": "Henriqueprodr", "name": "BetterDock" },
+  "category": "Dock & Launcher",
+  "tone": "doppler",
+  "tagline": "A Mac dock that changes with what you're doing.",
+  "description": "BetterDock replaces the macOS Dock with one that shows your calendar, tasks, weather and what's playing right in the bar, and previews windows on hover. Modes swap the dock's apps for writing, building or a break, switching on by themselves when it notices what you're working on, and everything can be driven from a terminal or an AI agent.",
+  "valueProp": "A replacement dock with live widgets, window previews and modes that follow your work.",
+  "arch": "Universal",
+  "minMacOS": "macOS 14+",
+  "license": "GPLv3",
+  "distribution": "GitHub Releases · Homebrew",
+  "notarized": false,
+  "homebrew": "brew install --cask henriqueprodr/tap/betterdock",
+  "capabilities": [
+    { "title": "Widgets in the dock", "body": "Calendar, Reminders, Weather, Now Playing with lyrics, Notes, World Clock, timers, downloads, Git status and more live in the bar and update on their own." },
+    { "title": "Modes", "body": "Writing, Building, Studying or Break each bring their own apps and notification rules, and can switch on after a couple of minutes of matching activity." },
+    { "title": "Classified on your Mac", "body": "Rules and Apple Intelligence decide what you're working on; Claude through your own Claude Code sign-in is an opt-in extra." },
+    { "title": "Window previews", "body": "Hover a running app to see its windows, or use the live Cmd-Tab-style switcher." },
+    { "title": "Google Calendar & Tasks", "body": "Up Next and Google Tasks widgets with reminders and gentle nags, using your own Google OAuth client." },
+    { "title": "Scriptable", "body": "A betterdock command, an MCP server for agents and betterdock:// links control modes, settings and templates." }
+  ],
+  "underTheHood": {
+    "summary": "A fork of Docky: the dock is a borderless AppKit panel and every tile inside it is a SwiftUI view.",
+    "points": [
+      "SwiftUI tiles inside an NSPanel that never steals focus from the app you're using",
+      "ScreenCaptureKit for window thumbnails, plus private SkyLight calls to place windows and manage the system Dock",
+      "EventKit for Calendar and Reminders, Open-Meteo for weather, MediaRemote (via MediaRemoteAdapter) for Now Playing",
+      "On-device activity classification with rules and Apple's FoundationModels; optional Claude through the claude CLI",
+      "A CLI and MCP server built into the app binary, talking to the running dock over distributed notifications"
+    ]
+  },
+  "fallback": {
+    "version": "0.1.0",
+    "stars": 0,
+    "releaseNotes": "## 0.1.0: first BetterDock release\n\n- Modes that change the dock's apps and hold notifications, classified on-device\n- Google Calendar and Tasks widgets with reminders\n- New widgets: Notes, World Clock, Quick Timer, Recent Downloads, Git Repo Status, Shortcuts, Quick Links\n- `betterdock` CLI and MCP server\n- Live window previews, start-menu file search, templates"
+  }
+}

@@ -10,7 +10,7 @@
 import Foundation
 
 enum CommandTransport {
-    static let notificationName = Notification.Name("\(AppIdentity.fallbackBundleIdentifier).command")
+    static let notificationName = Notification.Name("\(AppIdentity.bundleIdentifier).command")
     static let jsonKey = "json"
     static let replyKey = "reply"
 

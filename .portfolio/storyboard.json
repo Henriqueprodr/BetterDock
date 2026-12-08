@@ -1,0 +1,74 @@
+{
+  "slug": "betterdock",
+  "app": {
+    "name": "BetterDock",
+    "processName": "BetterDock",
+    "bundlePath": "${TMPDIR}/betterdock-demo/BetterDock Demo.app",
+    "build": "scripts/build.sh",
+    "launch": "scripts/demo.sh",
+    "quit": "scripts/demo.sh --quit",
+    "demoData": "demo/",
+    "nativeScreenshot": null,
+    "theme": "dark",
+    "windowSize": [1440, 900],
+    "cropTop": 0,
+    "needs": [
+      "Quit your own BetterDock (or Docky) first: two docks fight over the system Dock",
+      "Screen Recording for the demo copy (io.github.henriqueprodr.betterdock.demo) to show window previews",
+      "Skip the onboarding window on first launch (top-right Skip)",
+      "A few neutral apps open (Safari on a public page, Notes with sample notes, Music playing) so widgets and previews have content"
+    ]
+  },
+  "stills": [
+    {
+      "id": "hero",
+      "title": "Your dock, with widgets built in",
+      "surface": "region",
+      "region": { "anchor": "dock-bottom", "w": 1400, "h": 260 },
+      "setup": [
+        { "type": "cli", "value": "\"$TMPDIR/betterdock-demo/BetterDock Demo.app/Contents/MacOS/BetterDock\" ctl template apply ai-native" },
+        { "type": "wait", "ms": 1500 }
+      ]
+    },
+    {
+      "id": "modes",
+      "title": "Modes swap the apps for what you're doing",
+      "surface": "region",
+      "region": { "anchor": "dock-bottom", "w": 1400, "h": 420 },
+      "setup": [
+        { "type": "cli", "value": "\"$TMPDIR/betterdock-demo/BetterDock Demo.app/Contents/MacOS/BetterDock\" ctl mode switch building --force" },
+        { "type": "wait", "ms": 1500 }
+      ]
+    },
+    {
+      "id": "previews",
+      "title": "Hover an app to see its windows",
+      "surface": "display",
+      "setup": [ { "type": "wait", "ms": 500 } ]
+    },
+    {
+      "id": "settings",
+      "title": "Everything in one place",
+      "surface": "window",
+      "setup": [ { "type": "keys", "value": "cmd+," }, { "type": "wait", "ms": 1000 } ]
+    }
+  ],
+  "video": {
+    "durationSec": 18,
+    "surface": "display",
+    "cursor": true,
+    "beats": [
+      { "at": 0.0, "action": { "type": "wait" }, "caption": "A dock with your day in it" },
+      { "at": 3.0, "action": { "type": "cli", "value": "\"$TMPDIR/betterdock-demo/BetterDock Demo.app/Contents/MacOS/BetterDock\" ctl mode switch writing --force" }, "caption": "Writing mode: just the writing apps" },
+      { "at": 7.0, "action": { "type": "cli", "value": "\"$TMPDIR/betterdock-demo/BetterDock Demo.app/Contents/MacOS/BetterDock\" ctl mode switch building --force" }, "caption": "Building mode: editor, terminal, GitHub" },
+      { "at": 11.0, "action": { "type": "move", "x": 0.5, "y": 0.97 }, "caption": "Hover for window previews", "zoom": { "x": 0.5, "y": 0.9, "scale": 1.3, "holdSec": 2.5 } },
+      { "at": 15.0, "action": { "type": "cli", "value": "\"$TMPDIR/betterdock-demo/BetterDock Demo.app/Contents/MacOS/BetterDock\" ctl status" }, "caption": "Script it from a terminal or an agent" }
+    ]
+  },
+  "trailer": {
+    "title": "BetterDock",
+    "tagline": "A Mac dock that changes with what you're doing.",
+    "outro": "github.com/Henriqueprodr/BetterDock"
+  },
+  "privacyCheck": ["henrique", "Henrique", "hp6365", "Commonplace", "Geist", "VDM", "Craft Anything", "example-project"]
+}

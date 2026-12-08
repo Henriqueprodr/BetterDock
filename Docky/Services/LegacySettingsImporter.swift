@@ -21,6 +21,8 @@ enum LegacySettingsImporter {
     /// happened yet and the fork has no settings of its own.
     static func runIfNeeded(defaults: UserDefaults = .standard) {
         guard AppIdentity.bundleIdentifier != AppIdentity.legacyBundleIdentifier else { return }
+        // A data-folder override (demo, testing) never pulls in a real install's settings.
+        guard AppIdentity.dataDirectoryOverride == nil else { return }
         guard !defaults.bool(forKey: completedKey) else { return }
         defer { defaults.set(true, forKey: completedKey) }
 

@@ -14,7 +14,9 @@ import AppKit
 import Foundation
 
 enum DockyCTL {
-    static let appBundleIdentifier = AppIdentity.fallbackBundleIdentifier
+    /// The app this CLI talks to: the bundle it lives in (so a renamed demo
+    /// copy talks to itself), or the installed BetterDock when run via the symlink.
+    static let appBundleIdentifier = AppIdentity.bundleIdentifier
 
     /// Returns an exit code when this process was started as the CLI,
     /// nil to continue launching the app.
