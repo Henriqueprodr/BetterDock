@@ -108,7 +108,7 @@ struct AppWindow: Identifiable, Hashable {
 
 final class WindowRegistry: ObservableObject {
     static let shared = WindowRegistry()
-    private static let logger = Logger(subsystem: "gt.quintero.Docky", category: "WindowRegistry")
+    private static let logger = Logger(subsystem: AppIdentity.logSubsystem, category: "WindowRegistry")
 
     /// Observed-order window list across all tracked apps. Order is stable:
     /// new windows are appended; updates land in place; removals leave a

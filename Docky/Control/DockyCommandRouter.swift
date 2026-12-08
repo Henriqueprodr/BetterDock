@@ -2,8 +2,8 @@
 //  DockyCommandRouter.swift
 //  Docky
 //
-//  One command surface for everything outside the UI: `dockyctl`, the MCP
-//  server (your agent), `docky-local://` URLs, and Shortcuts. A command is
+//  One command surface for everything outside the UI: `betterdock`, the MCP
+//  server (your agent), `betterdock://` URLs, and Shortcuts. A command is
 //  `{"cmd": "mode.switch", "args": {"id": "writing"}}`; the result is JSON.
 //
 
@@ -18,7 +18,7 @@ enum DockyCommandError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case let .unknownCommand(cmd): return "Unknown command \"\(cmd)\". Try `dockyctl help`."
+        case let .unknownCommand(cmd): return "Unknown command \"\(cmd)\". Try `betterdock help`."
         case let .missingArgument(name): return "Missing argument \"\(name)\"."
         case let .notFound(what): return "\(what) not found."
         case let .failed(message): return message
@@ -29,7 +29,7 @@ enum DockyCommandError: LocalizedError {
 final class DockyCommandRouter {
     static let shared = DockyCommandRouter()
 
-    /// Every command with a one-line description (for `dockyctl help` and
+    /// Every command with a one-line description (for `betterdock help` and
     /// MCP tool listings).
     static let catalog: [(String, String)] = [
         ("status", "Current mode, focus session, activity, held notifications"),

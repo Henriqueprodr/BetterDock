@@ -2,7 +2,7 @@
 //  main.swift
 //  Docky
 //
-//  The Docky binary is also `dockyctl`: when invoked through the dockyctl
+//  The Docky binary is also `betterdock`: when invoked through the betterdock
 //  symlink (or as `Docky ctl …`) it runs the command-line tool and exits
 //  without starting the app. Otherwise it launches the app as usual
 //  (MainMenu.xib instantiates AppDelegate).

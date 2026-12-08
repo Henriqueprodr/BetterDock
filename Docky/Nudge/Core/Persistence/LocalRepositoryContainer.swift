@@ -15,7 +15,7 @@ final class LocalRepositoryContainer {
             case .recovered:
                 return "An unreadable local cache was preserved for recovery and a fresh cache was created."
             case .inMemoryFallback:
-                return "Persistent local storage is unavailable. Docky is using a temporary in-memory cache."
+                return "Persistent local storage is unavailable. BetterDock is using a temporary in-memory cache."
             }
         }
     }

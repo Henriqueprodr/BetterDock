@@ -2,11 +2,11 @@
 //  DockyCTL.swift
 //  Docky
 //
-//  `dockyctl`: the Docky binary doubles as a command-line tool when it is
-//  invoked through a `dockyctl` symlink (Settings → Automation installs
+//  `betterdock`: the Docky binary doubles as a command-line tool when it is
+//  invoked through a `betterdock` symlink (Settings → Automation installs
 //  one in ~/.local/bin) or with `ctl` as its first argument. Commands go to
 //  the running dock over CommandTransport; mode files can be listed and
-//  edited even when the dock isn't running. `dockyctl mcp` serves the same
+//  edited even when the dock isn't running. `betterdock mcp` serves the same
 //  commands to an agent over MCP (stdio).
 //
 
@@ -21,8 +21,8 @@ enum DockyCTL {
     static func runIfInvoked(arguments: [String]) -> Int32? {
         let invokedName = URL(fileURLWithPath: arguments.first ?? "").lastPathComponent
         var args = Array(arguments.dropFirst())
-        if invokedName == "dockyctl" {
-            // invoked via symlink
+        if invokedName == "betterdock" || invokedName == "dockyctl" {
+            // invoked via symlink (`dockyctl` is the name before the BetterDock rename)
         } else if args.first == "ctl" {
             args.removeFirst()
         } else {
@@ -47,17 +47,21 @@ enum DockyCTL {
             return 0
         case "install":
             return install()
+        case "migrate":
+            // Same one-time import the app runs at launch, without starting the UI.
+            print(IdentityMigrator.runIfNeeded() ?? "Nothing to migrate.")
+            return 0
         case "selftest":
             return SelfTest.run(includeClaude: rest.contains("--claude"))
         case "raw":
-            guard let json = rest.first else { return fail("usage: dockyctl raw '<json>'") }
+            guard let json = rest.first else { return fail("usage: betterdock raw '<json>'") }
             return printResult(sendRaw(json, timeout: 120))
         default:
             break
         }
 
         guard let (cmd, cmdArgs) = parse(command, rest) else {
-            return fail("Unknown command. Run `dockyctl help`.")
+            return fail("Unknown command. Run `betterdock help`.")
         }
         let timeout: TimeInterval = cmd == "mode.author" || cmd == "notifications.digest" ? 180 : 10
         return printResult(send(cmd, args: cmdArgs, timeout: timeout), plain: ["status", "activity.get"].contains(cmd) ? false : nil)
@@ -159,7 +163,7 @@ enum DockyCTL {
 
     static func sendRaw(_ json: String, timeout: TimeInterval) -> AnyJSON {
         guard isDockRunning else {
-            return error("Docky isn't running. Open it, then try again.")
+            return error("BetterDock isn't running. Open it, then try again.")
         }
         let id = UUID().uuidString
         let replyURL = CommandTransport.replyURL(for: id)
@@ -181,7 +185,7 @@ enum DockyCTL {
             }
             Thread.sleep(forTimeInterval: 0.05)
         }
-        return error("Docky didn't answer within \(Int(timeout))s.")
+        return error("BetterDock didn't answer within \(Int(timeout))s.")
     }
 
     /// Mode files work without the dock running, so an agent can prepare
@@ -222,7 +226,7 @@ enum DockyCTL {
         case "mode.save":
             guard let raw = args["mode"], let data = try? encoder.encode(raw),
                   let mode = try? decoder.decode(FocusMode.self, from: data) else {
-                return error("Invalid mode JSON. See `dockyctl mode schema`.")
+                return error("Invalid mode JSON. See `betterdock mode schema`.")
             }
             let normalized = mode.normalized()
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -268,13 +272,13 @@ enum DockyCTL {
     }
 
     private static func fail(_ message: String) -> Int32 {
-        FileHandle.standardError.write(Data("dockyctl: \(message)\n".utf8))
+        FileHandle.standardError.write(Data("betterdock: \(message)\n".utf8))
         return 1
     }
 
     // MARK: Install
 
-    /// Symlinks this binary as `~/.local/bin/dockyctl`.
+    /// Symlinks this binary as `~/.local/bin/betterdock`.
     @discardableResult
     static func install() -> Int32 {
         do {
@@ -287,7 +291,7 @@ enum DockyCTL {
     }
 
     static var symlinkURL: URL {
-        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".local/bin/dockyctl")
+        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".local/bin/betterdock")
     }
 
     @discardableResult
@@ -298,31 +302,44 @@ enum DockyCTL {
         try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: link)
         try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: target)
+        repointLegacySymlink(to: target)
         return link.path
     }
 
-    static let helpText = """
-    dockyctl: control Docky from a terminal, a script, or an agent.
+    /// Builds before the BetterDock rename installed `~/.local/bin/dockyctl`.
+    /// If that link still points at a copy of this app, point it here so
+    /// scripts and MCP configs that use it keep working.
+    private static func repointLegacySymlink(to target: String) {
+        let legacy = symlinkURL.deletingLastPathComponent().appendingPathComponent("dockyctl")
+        guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: legacy.path),
+              destination.hasSuffix("/Contents/MacOS/Docky") || destination.hasSuffix("/Contents/MacOS/BetterDock")
+        else { return }
+        try? FileManager.default.removeItem(at: legacy)
+        try? FileManager.default.createSymbolicLink(atPath: legacy.path, withDestinationPath: target)
+    }
 
-      dockyctl status                         current mode, focus, activity, held notifications
-      dockyctl mode list | get <id> | path | schema
-      dockyctl mode switch <id> [--force]     --force skips the mode's entry countdown
-      dockyctl mode stay                      cancel a pending switch
-      dockyctl mode save <file.json | ->      create or replace a mode
-      dockyctl mode delete <id> | undo <id>
-      dockyctl mode author "<instruction>" [--dry-run]
+    static let helpText = """
+    betterdock: control BetterDock from a terminal, a script, or an agent.
+
+      betterdock status                       current mode, focus, activity, held notifications
+      betterdock mode list | get <id> | path | schema
+      betterdock mode switch <id> [--force]   --force skips the mode's entry countdown
+      betterdock mode stay                    cancel a pending switch
+      betterdock mode save <file.json | ->    create or replace a mode
+      betterdock mode delete <id> | undo <id>
+      betterdock mode author "<instruction>" [--dry-run]
                                               Claude writes or edits a mode for you
-      dockyctl focus start [minutes] | stop
-      dockyctl settings                       list settings and their types
-      dockyctl get <name> | set <name> <value>
-      dockyctl template list | apply <id> [--appearance] | undo | save <name>
-      dockyctl notifications [list] | release <id> | dismiss <id> | digest
-      dockyctl activity                       latest activity classification
-      dockyctl profile list | switch <name>
-      dockyctl icons reload [bundleID]        clear and reload cached app icons
-      dockyctl claude                         Claude sign-in status
-      dockyctl raw '{"cmd":"…","args":{…}}'
-      dockyctl mcp                            MCP server on stdio (claude mcp add docky -- dockyctl mcp)
-      dockyctl install                        symlink this tool to ~/.local/bin/dockyctl
+      betterdock focus start [minutes] | stop
+      betterdock settings                     list settings and their types
+      betterdock get <name> | set <name> <value>
+      betterdock template list | apply <id> [--appearance] | undo | save <name>
+      betterdock notifications [list] | release <id> | dismiss <id> | digest
+      betterdock activity                     latest activity classification
+      betterdock profile list | switch <name>
+      betterdock icons reload [bundleID]      clear and reload cached app icons
+      betterdock claude                       Claude sign-in status
+      betterdock raw '{"cmd":"…","args":{…}}'
+      betterdock mcp                          MCP server on stdio (claude mcp add docky -- betterdock mcp)
+      betterdock install                      symlink this tool to ~/.local/bin/betterdock
     """
 }

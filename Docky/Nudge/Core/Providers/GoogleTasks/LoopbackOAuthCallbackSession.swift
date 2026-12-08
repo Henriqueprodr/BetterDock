@@ -5,7 +5,7 @@ import Foundation
 final class LoopbackOAuthCallbackSession: OAuthCallbackSession {
     nonisolated private static let maximumRequestLength = 16_384
 
-    private let queue = DispatchQueue(label: "com.local.Docky.google-oauth-callback")
+    private let queue = DispatchQueue(label: "\(AppIdentity.fallbackBundleIdentifier).google-oauth-callback")
     private var listener: NWListener?
     private var redirectURL: URL?
     private var pendingCallbackURL: URL?
@@ -180,8 +180,8 @@ final class LoopbackOAuthCallbackSession: OAuthCallbackSession {
     nonisolated private static func httpResponse(success: Bool) -> Data {
         let status = success ? "200 OK" : "404 Not Found"
         let message = success
-            ? "Docky received the Google sign-in response. You can close this window."
-            : "Docky is waiting for the Google sign-in response."
+            ? "BetterDock received the Google sign-in response. You can close this window."
+            : "BetterDock is waiting for the Google sign-in response."
         let body = "<html><body><p>\(message)</p></body></html>"
         let response = """
         HTTP/1.1 \(status)\r

@@ -46,7 +46,7 @@ final class IconCacheService: @unchecked Sendable {
         var bundleFingerprintsByBundleID: [String: BundleFingerprint] = [:]
 
         let watcherQueue = DispatchQueue(
-            label: "com.local.Docky.IconCacheWatcher",
+            label: "\(AppIdentity.fallbackBundleIdentifier).IconCacheWatcher",
             qos: .utility
         )
         var watchersStarted = false

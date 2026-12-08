@@ -4,18 +4,20 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>BetterDock</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Docky Theme</string>
+			<string>BetterDock Theme</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.local.docky.theme</string>
+				<string>io.github.henriqueprodr.betterdock.theme</string>
 			</array>
 		</dict>
 	</array>
@@ -39,7 +41,15 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>Docky Local</string>
+			<string>BetterDock</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>betterdock</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>BetterDock (legacy docky-local links)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>docky-local</string>
@@ -53,21 +63,21 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Docky needs automation access to control Finder, System Events, and supported apps for file, menu, and window actions.</string>
+	<string>BetterDock needs automation access to control Finder, System Events, and supported apps for file, menu, and window actions.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Docky uses calendar access to show your next upcoming event in the calendar widget.</string>
+	<string>BetterDock uses calendar access to show your next upcoming event in the calendar widget.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Docky uses calendar access to show your next upcoming event in the calendar widget.</string>
+	<string>BetterDock uses calendar access to show your next upcoming event in the calendar widget.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Docky uses your location to show local weather in the weather widget.</string>
+	<string>BetterDock uses your location to show local weather in the weather widget.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Docky uses reminders access to show your open tasks in the reminders widget.</string>
+	<string>BetterDock uses reminders access to show your open tasks in the reminders widget.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>Docky uses reminders access to show your open tasks in the reminders widget.</string>
+	<string>BetterDock uses reminders access to show your open tasks in the reminders widget.</string>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
 	<key>SUFeedURL</key>
@@ -82,9 +92,9 @@
 				<string>public.zip-archive</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Docky Theme</string>
+			<string>BetterDock Theme</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.local.docky.theme</string>
+			<string>io.github.henriqueprodr.betterdock.theme</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -100,9 +110,9 @@
 				<string>com.apple.package</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Docky Widget Bundle</string>
+			<string>BetterDock Widget Bundle</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.local.docky.widget</string>
+			<string>io.github.henriqueprodr.betterdock.widget</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>

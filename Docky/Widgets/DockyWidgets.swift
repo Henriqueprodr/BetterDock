@@ -35,7 +35,11 @@ nonisolated enum DockyWidgetID: String, CaseIterable, Codable, Sendable {
     /// Multi-site Quick Links bar.
     case quickLinks
 
-    var ownerBundleIdentifier: String { "com.local.Docky.\(rawValue)" }
+    /// Persisted in saved layouts and mode docks. The prefix is the bundle
+    /// id from before the BetterDock rename, kept as-is so existing docks
+    /// keep their widgets; it is an identifier, not a bundle lookup.
+    var ownerBundleIdentifier: String { "\(Self.ownerIdentifierPrefix).\(rawValue)" }
+    static let ownerIdentifierPrefix = AppIdentity.previousIdentities.last?.bundleIdentifier ?? AppIdentity.fallbackBundleIdentifier
 
     var title: String {
         switch self {

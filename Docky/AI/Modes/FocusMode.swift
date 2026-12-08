@@ -8,8 +8,8 @@
 //  is to switch into, and what runs when it starts.
 //
 //  Modes are stored as one JSON file each under
-//  `~/Library/Application Support/Docky Local/config/modes/`, so they can
-//  be edited by hand, by `dockyctl`, by the MCP server (your agent), or by
+//  `~/Library/Application Support/BetterDock/config/modes/`, so they can
+//  be edited by hand, by `betterdock`, by the MCP server (your agent), or by
 //  Claude from the in-dock command bar. Every field except `id` and `name`
 //  is optional, so a minimal file is valid and older files keep working
 //  when fields are added.
@@ -45,7 +45,7 @@ nonisolated struct FocusMode: Codable, Equatable, Identifiable, Sendable {
     var classifierHint: String?
     var autoActivate: AutoActivate?
     /// Appearance overrides applied while this mode is active (keys are
-    /// `dockyctl set` setting names, e.g. "tintColor": "#C98A2E").
+    /// `betterdock set` setting names, e.g. "tintColor": "#C98A2E").
     var appearance: [String: AnyJSON]?
 
     nonisolated struct Apps: Codable, Equatable, Sendable {

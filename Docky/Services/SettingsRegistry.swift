@@ -2,7 +2,7 @@
 //  SettingsRegistry.swift
 //  Docky
 //
-//  Named, typed, live-applied settings. One table drives `dockyctl set`,
+//  Named, typed, live-applied settings. One table drives `betterdock set`,
 //  the MCP server's get_setting/set_setting, mode appearance overrides
 //  and templates, so anything listed here can be changed by hand, by a
 //  script, or by an agent without restarting Docky.
@@ -21,7 +21,7 @@ enum SettingsRegistryError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .unknownSetting(name):
-            return "Unknown setting \"\(name)\". Run `dockyctl settings` for the list."
+            return "Unknown setting \"\(name)\". Run `betterdock settings` for the list."
         case let .invalidValue(name, expected):
             return "Invalid value for \(name): expected \(expected)."
         }

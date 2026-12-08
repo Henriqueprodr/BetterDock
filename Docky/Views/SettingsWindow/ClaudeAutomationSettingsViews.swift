@@ -2,7 +2,7 @@
 //  ClaudeAutomationSettingsViews.swift
 //  Docky
 //
-//  Claude (your subscription via Claude Code) and Automation (dockyctl, MCP,
+//  Claude (your subscription via Claude Code) and Automation (betterdock, MCP,
 //  URL scheme, config files). Nudge's pane is in Nudge/UI/NudgeSettingsView.swift.
 //
 
@@ -21,7 +21,7 @@ struct ClaudeSettingsView: View {
     var body: some View {
         Form {
             Section("Account") {
-                Text("Docky uses your own Claude Code login, so AI features run on your Claude subscription. Docky never sees your credentials: it runs the `claude` command you already signed into.")
+                Text("BetterDock uses your own Claude Code login, so AI features run on your Claude subscription. BetterDock never sees your credentials: it runs the `claude` command you already signed into.")
                     .font(.callout).foregroundStyle(.secondary)
                 LabeledContent("Status") {
                     Text(auth.summary)
@@ -86,7 +86,7 @@ struct ClaudeSettingsView: View {
         testOutput = nil
         Task {
             do {
-                let result = try await ClaudeCLI.shared.ask("Reply with exactly: Docky is connected.", timeout: 60)
+                let result = try await ClaudeCLI.shared.ask("Reply with exactly: BetterDock is connected.", timeout: 60)
                 testOutput = result.result
             } catch {
                 testOutput = error.localizedDescription
@@ -105,15 +105,15 @@ struct AutomationSettingsView: View {
     @State private var installed = FileManager.default.fileExists(atPath: DockyCTL.symlinkURL.path)
     @State private var message: String?
 
-    private var mcpCommand: String { "claude mcp add docky -- \(DockyCTL.symlinkURL.path) mcp" }
+    private var mcpCommand: String { "claude mcp add betterdock -- \(DockyCTL.symlinkURL.path) mcp" }
 
     var body: some View {
         Form {
             Section("Command line") {
-                Text("`dockyctl` controls everything from a terminal or script: modes, focus sessions, settings, templates, held notifications.")
+                Text("`betterdock` controls everything from a terminal or script: modes, focus sessions, settings, templates, held notifications.")
                     .font(.callout).foregroundStyle(.secondary)
                 HStack {
-                    Button(installed ? "Reinstall dockyctl" : "Install dockyctl") {
+                    Button(installed ? "Reinstall betterdock" : "Install betterdock") {
                         do {
                             let path = try DockyCTL.installSymlink()
                             installed = true
@@ -124,7 +124,7 @@ struct AutomationSettingsView: View {
                     }
                     if installed { Text(DockyCTL.symlinkURL.path).font(.caption).foregroundStyle(.secondary) }
                 }
-                Text("dockyctl mode switch building\ndockyctl set tileSize 52\ndockyctl template apply minimalist\ndockyctl mode author \"a Reading mode with Kindle that holds everything\"")
+                Text("betterdock mode switch building\nbetterdock set tileSize 52\nbetterdock template apply minimalist\nbetterdock mode author \"a Reading mode with Kindle that holds everything\"")
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
             }
@@ -153,7 +153,7 @@ struct AutomationSettingsView: View {
                 }
             }
             Section("URL scheme") {
-                Text("docky-local://mode/writing\ndocky-local://mode/off\ndocky-local://focus/start?minutes=50\ndocky-local://template/minimalist\ndocky-local://command?json={\"cmd\":\"status\"}")
+                Text("betterdock://mode/writing\nbetterdock://focus/start?minutes=50\nbetterdock://template/minimalist\nbetterdock://command?json={\"cmd\":\"status\"}")
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
             }
@@ -178,7 +178,7 @@ struct AutomationSettingsView: View {
             }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: binary)
-            process.arguments = ["mcp", "add", "--scope", "user", "docky", "--", DockyCTL.symlinkURL.path, "mcp"]
+            process.arguments = ["mcp", "add", "--scope", "user", "betterdock", "--", DockyCTL.symlinkURL.path, "mcp"]
             let pipe = Pipe()
             process.standardOutput = pipe
             process.standardError = pipe

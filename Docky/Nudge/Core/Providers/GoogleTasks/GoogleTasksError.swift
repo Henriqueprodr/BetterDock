@@ -42,7 +42,7 @@ enum GoogleTasksError: Error, Equatable, Sendable {
         case .browserLaunchFailed:
             return "The Google sign-in page could not be opened."
         case .callbackListenerFailed:
-            return "Docky could not start the local Google sign-in callback."
+            return "BetterDock could not start the local Google sign-in callback."
         case .invalidAuthorizationCallback:
             return "The Google sign-in response could not be validated."
         case .authorizationDenied:
@@ -56,15 +56,15 @@ enum GoogleTasksError: Error, Equatable, Sendable {
         case .oauthVerifierRejected:
             return "Google rejected sign-in verification. Please start sign-in again."
         case .oauthRedirectRejected:
-            return "Google rejected Docky's local sign-in callback. Confirm the OAuth client is a Desktop app."
+            return "Google rejected BetterDock's local sign-in callback. Confirm the OAuth client is a Desktop app."
         case .oauthMalformedRequest:
             return "Google rejected the OAuth request format. Please try signing in again."
         case .oauthRequestRejected:
             return "Google rejected the token exchange request. Please try signing in again."
         case .offlineCredentialMissing:
-            return "Google did not return an offline credential. Remove Docky's Google access, then sign in again."
+            return "Google did not return an offline credential. Remove BetterDock's Google access, then sign in again."
         case .insufficientGrantedScopes:
-            return "Google did not grant every permission Docky requested. Existing cached data and credentials were preserved."
+            return "Google did not grant every permission BetterDock requested. Existing cached data and credentials were preserved."
         case .credentialStoreFailed:
             return "Google credentials could not be accessed securely."
         case .authenticationRequired:

@@ -363,7 +363,7 @@ final class NudgeEngine {
                 occurrenceDate: Calendar.current.startOfDay(for: now),
                 revision: nil
             ),
-            title: "Google signed Docky out",
+            title: "Google signed BetterDock out",
             detail: message,
             triggerDate: now,
             expirationDate: nil,

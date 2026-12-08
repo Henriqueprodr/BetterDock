@@ -3,7 +3,7 @@
 //  Docky
 //
 //  FSEvents watch on a directory tree with file-level events, coalesced.
-//  Lets the dock live-reload config files that an editor, `dockyctl` or an
+//  Lets the dock live-reload config files that an editor, `betterdock` or an
 //  agent rewrites in place.
 //
 

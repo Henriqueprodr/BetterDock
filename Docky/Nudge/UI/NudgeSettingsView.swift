@@ -90,7 +90,7 @@ struct NudgeSettingsView: View {
 
             DisclosureGroup("Use your own Google OAuth client", isExpanded: $showsOwnClient) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Create a Desktop app OAuth client in Google Cloud with the Calendar and Tasks APIs enabled, download its JSON and import it here. It replaces the client built into Docky.")
+                    Text("Create a Desktop app OAuth client in Google Cloud with the Calendar and Tasks APIs enabled, download its JSON and import it here. It replaces the client built into BetterDock.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -419,7 +419,7 @@ final class MediaPlaybackService: ObservableObject {
     nonisolated private static func fetchDecodable<T: Decodable>(from url: URL?) async -> T? {
         guard let url else { return nil }
         var request = URLRequest(url: url)
-        request.setValue("Docky/1.0 (lyrics fetcher)", forHTTPHeaderField: "User-Agent")
+        request.setValue("BetterDock/1.0 (lyrics fetcher)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 8
 
         guard let (data, response) = try? await URLSession.shared.data(for: request),
@@ -815,7 +815,7 @@ enum MediaRemoteHelperReaper {
 }
 
 private final class MediaRemoteHelperProcess {
-    private static let logger = Logger(subsystem: "gt.quintero.Docky", category: "MediaRemoteHelper")
+    private static let logger = Logger(subsystem: AppIdentity.logSubsystem, category: "MediaRemoteHelper")
 
     deinit {
         if let process, process.isRunning { process.terminate() }

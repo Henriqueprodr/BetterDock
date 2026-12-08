@@ -2,7 +2,7 @@
 //  SelfTest.swift
 //  Docky
 //
-//  `dockyctl selftest`: checks the pure logic behind modes without the UI
+//  `betterdock selftest`: checks the pure logic behind modes without the UI
 //  (rule classifier, deadline extraction, schedules, mode file round-trip,
 //  template recipes) and, with --claude, a real round-trip through the
 //  user's Claude Code login.

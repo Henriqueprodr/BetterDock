@@ -11,7 +11,7 @@ final class KeychainGoogleOAuthClientSecretStore: GoogleOAuthClientSecretStore {
     private(set) var compatibilityMigrationFailed = false
 
     init(
-        service: String = "com.local.Docky.google-oauth-configuration",
+        service: String = AppIdentity.keychainService("google-oauth-configuration"),
         account: String = "google-oauth-client-secret",
         legacyAccount: String = "google-tasks-client-secret"
     ) {

@@ -10,7 +10,7 @@ final class KeychainGoogleOAuthClientConfigurationStore: GoogleOAuthClientConfig
     private let decoder = JSONDecoder()
 
     init(
-        service: String = "com.local.Docky.google-oauth-configuration",
+        service: String = AppIdentity.keychainService("google-oauth-configuration"),
         account: String = "google-oauth-client-configuration"
     ) {
         self.service = service

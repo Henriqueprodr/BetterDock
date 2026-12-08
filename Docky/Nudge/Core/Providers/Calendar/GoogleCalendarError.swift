@@ -28,7 +28,7 @@ enum GoogleCalendarError: Error, Equatable, Sendable {
         case .authenticationRequired, .authorizationRequired:
             "Google Calendar needs additional account permission. Cached reminders remain available."
         case .snapshotTooLarge:
-            "The Calendar snapshot exceeded Docky's safe cache limit. Existing reminders were preserved."
+            "The Calendar snapshot exceeded BetterDock's safe cache limit. Existing reminders were preserved."
         case .persistenceFailure:
             "Refreshed Calendar data could not be saved. Existing reminders were preserved."
         case .cancelled:

@@ -29,7 +29,7 @@ final class SystemDockVisibilityService {
     private static let snapshotNullMarker = "__docky_null__"
     private static let stateFilename = "SystemDockVisibilityState.plist"
     private static let fallbackBundleIdentifier = AppIdentity.fallbackBundleIdentifier
-    private static let watchdogAppName = "DockyDockWatchdog.app"
+    private static let watchdogAppName = "BetterDockWatchdog.app"
 
     private static let managedKeys: [String] = [
         "orientation",
@@ -291,7 +291,7 @@ final class SystemDockVisibilityService {
 
     private func writeActiveState(snapshot: [String: Any]) {
         guard let stateFileURL else {
-            NSLog("[Docky] Failed to resolve system Dock visibility watchdog state URL")
+            NSLog("[BetterDock] Failed to resolve system Dock visibility watchdog state URL")
             return
         }
 
@@ -315,7 +315,7 @@ final class SystemDockVisibilityService {
             )
             try data.write(to: stateFileURL, options: .atomic)
         } catch {
-            NSLog("[Docky] Failed to write system Dock visibility watchdog state: \(error.localizedDescription)")
+            NSLog("[BetterDock] Failed to write system Dock visibility watchdog state: \(error.localizedDescription)")
         }
     }
 
@@ -328,7 +328,7 @@ final class SystemDockVisibilityService {
             try FileManager.default.removeItem(at: stateFileURL)
             isWatchdogLaunchPendingOrRunning = false
         } catch {
-            NSLog("[Docky] Failed to clear system Dock visibility watchdog state: \(error.localizedDescription)")
+            NSLog("[BetterDock] Failed to clear system Dock visibility watchdog state: \(error.localizedDescription)")
         }
     }
 
@@ -358,7 +358,7 @@ final class SystemDockVisibilityService {
         }
 
         guard let stateFileURL else {
-            NSLog("[Docky] Failed to resolve system Dock visibility watchdog state URL")
+            NSLog("[BetterDock] Failed to resolve system Dock visibility watchdog state URL")
             return
         }
 
@@ -368,7 +368,7 @@ final class SystemDockVisibilityService {
             .appendingPathComponent("LoginItems", isDirectory: true)
             .appendingPathComponent(Self.watchdogAppName, isDirectory: true)
         guard FileManager.default.fileExists(atPath: helperURL.path) else {
-            NSLog("[Docky] Failed to locate system Dock visibility watchdog app at \(helperURL.path)")
+            NSLog("[BetterDock] Failed to locate system Dock visibility watchdog app at \(helperURL.path)")
             return
         }
 
@@ -384,7 +384,7 @@ final class SystemDockVisibilityService {
         isWatchdogLaunchPendingOrRunning = true
         NSWorkspace.shared.openApplication(at: helperURL, configuration: configuration) { [weak self] _, error in
             if let error {
-                NSLog("[Docky] Failed to launch system Dock visibility watchdog: \(error.localizedDescription)")
+                NSLog("[BetterDock] Failed to launch system Dock visibility watchdog: \(error.localizedDescription)")
                 DispatchQueue.main.async {
                     self?.isWatchdogLaunchPendingOrRunning = false
                 }

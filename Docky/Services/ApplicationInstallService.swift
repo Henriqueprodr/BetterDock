@@ -30,8 +30,8 @@ final class ApplicationInstallService {
         }
 
         let alert = NSAlert()
-        alert.messageText = String(localized: "Move Docky to Applications?")
-        alert.informativeText = String(localized: "Docky works best from the Applications folder. Moving it there avoids running from a disk image or temporary location and makes features like Open at Login reliable.")
+        alert.messageText = String(localized: "Move BetterDock to Applications?")
+        alert.informativeText = String(localized: "BetterDock works best from the Applications folder. Moving it there avoids running from a disk image or temporary location and makes features like Open at Login reliable.")
         alert.addButton(withTitle: String(localized: "Move to Applications"))
         alert.addButton(withTitle: String(localized: "Not Now"))
 
@@ -67,7 +67,7 @@ final class ApplicationInstallService {
         let sourceURL = Bundle.main.bundleURL.standardizedFileURL
 
         guard let destinationDirectory = preferredApplicationsDirectory() else {
-            presentMoveFailureAlert(message: "Docky could not find a writable Applications folder.")
+            presentMoveFailureAlert(message: "BetterDock could not find a writable Applications folder.")
             return false
         }
 
@@ -97,7 +97,7 @@ final class ApplicationInstallService {
             do {
                 try fileManager.createDirectory(at: userApplications, withIntermediateDirectories: true)
             } catch {
-                NSLog("[Docky] Failed to create ~/Applications: \(error.localizedDescription)")
+                NSLog("[BetterDock] Failed to create ~/Applications: \(error.localizedDescription)")
                 return nil
             }
         }
@@ -111,8 +111,8 @@ final class ApplicationInstallService {
         }
 
         let alert = NSAlert()
-        alert.messageText = String(localized: "Replace existing Docky in Applications?")
-        alert.informativeText = String(localized: "An existing copy of Docky is already in Applications. Replacing it will keep the newer copy you just opened.")
+        alert.messageText = String(localized: "Replace existing BetterDock in Applications?")
+        alert.informativeText = String(localized: "An existing copy of BetterDock is already in Applications. Replacing it will keep the newer copy you just opened.")
         alert.addButton(withTitle: String(localized: "Replace"))
         alert.addButton(withTitle: String(localized: "Cancel"))
 
@@ -129,14 +129,14 @@ final class ApplicationInstallService {
         configuration.activates = true
         NSWorkspace.shared.openApplication(at: destinationURL, configuration: configuration) { _, error in
             if let error {
-                NSLog("[Docky] Failed to relaunch moved app: \(error.localizedDescription)")
+                NSLog("[BetterDock] Failed to relaunch moved app: \(error.localizedDescription)")
             }
         }
     }
 
     private func presentMoveFailureAlert(message: String) {
         let alert = NSAlert()
-        alert.messageText = String(localized: "Docky could not move to Applications")
+        alert.messageText = String(localized: "BetterDock could not move to Applications")
         alert.informativeText = message
         alert.runModal()
     }

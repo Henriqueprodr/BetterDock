@@ -59,7 +59,7 @@ final class TemplateStore {
         // A "My Docky" template of the setup the user arrived with, so the
         // gallery always has a way back to it.
         if !userTemplates.contains(where: { $0.id == "my-docky" }) {
-            _ = try? saveCurrent(name: "My Docky", id: "my-docky", summary: "Your dock as it was when this fork was installed.")
+            _ = try? saveCurrent(name: "My BetterDock", id: "my-docky", summary: "Your dock as it was when this fork was installed.")
         }
     }
 

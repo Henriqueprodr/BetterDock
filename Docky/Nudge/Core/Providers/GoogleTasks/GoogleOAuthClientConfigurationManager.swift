@@ -11,7 +11,7 @@ enum GoogleOAuthClientConfigurationSource: Equatable, Sendable {
         case .environment:
             return "Build environment"
         case .bundled:
-            return "Built into Docky"
+            return "Built into BetterDock"
         case .imported:
             return "Imported into Keychain"
         }

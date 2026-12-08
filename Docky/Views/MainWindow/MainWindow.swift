@@ -290,7 +290,7 @@ final class MainWindow: NSPanel {
     /// change that follows parks the dock (see `hideEarlyIfActivatingFullscreenApp`).
     private var isHiddenAheadOfFullscreen = false
 
-    private static let fullscreenLog = Logger(subsystem: "gt.quintero.Docky", category: "Fullscreen")
+    private static let fullscreenLog = Logger(subsystem: AppIdentity.logSubsystem, category: "Fullscreen")
 
     /// A `.canJoinAllSpaces` panel is drawn on fullscreen Spaces too, with
     /// or without `.fullScreenAuxiliary`, and it stays put while a Space

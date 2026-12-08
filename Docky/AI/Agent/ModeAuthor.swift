@@ -38,7 +38,7 @@ final class ModeAuthor {
         let templates = TemplateStore.shared.allTemplates.map { "\($0.id) (\($0.name))" }.joined(separator: ", ")
         let settings = SettingsRegistry.shared.describeAll().map { "\($0["name"] ?? ""): \($0["type"] ?? "")" }.joined(separator: "; ")
         return """
-        You configure Docky, a macOS dock with focus modes. A mode controls which apps the dock shows (apps.dock: \
+        You configure BetterDock, a macOS dock with focus modes. A mode controls which apps the dock shows (apps.dock: \
         bundle ids, https URLs for web apps, or "folder:<name>" for a folder on the Everyday dock), what's on-task (apps.focus) and what's a distraction \
         (apps.distracting), using bundle ids or "web:<host>" entries; its notification policy; drift detection; \
         entry friction (a countdown before switching in); onEnter/onExit actions; and appearance overrides \
@@ -82,7 +82,7 @@ final class ModeAuthor {
         )
     }
 
-    /// One mode, for `dockyctl mode author` / the MCP `author_mode` tool.
+    /// One mode, for `betterdock mode author` / the MCP `author_mode` tool.
     func propose(instruction: String, editing id: String?) async throws -> FocusMode {
         var prompt = instruction
         if let id, let mode = ModeStore.shared.mode(id: id) {

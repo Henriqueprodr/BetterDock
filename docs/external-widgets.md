@@ -133,4 +133,4 @@ If a bundle is removed, any persisted dock placement referring to it shows a sma
 - `NSPrincipalClass` missing in `Info.plist`.
 - Principal class does not conform to `DockyWidgetPlugin`.
 
-Filter Console.app on subsystem `gt.quintero.Docky` and category `ExternalWidgetLoader` to see what happened.
+Filter Console.app on subsystem `io.github.henriqueprodr.betterdock` and category `ExternalWidgetLoader` to see what happened.

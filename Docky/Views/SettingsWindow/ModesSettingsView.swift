@@ -118,7 +118,7 @@ struct ModesSettingsView: View {
                         granted: browserAutomation[browser.bundle] == .granted
                     ) { requestBrowserAutomation(browser.bundle) }
                 }
-                Text("This build is a separate app from upstream Docky, so macOS asks again. Rows update by themselves once granted.")
+                Text("This build is a separate app from upstream BetterDock, so macOS asks again. Rows update by themselves once granted.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

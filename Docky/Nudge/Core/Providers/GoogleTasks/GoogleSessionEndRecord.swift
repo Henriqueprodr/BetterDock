@@ -41,7 +41,7 @@ struct GoogleSessionEndRecord: Codable, Equatable, Sendable {
         formatter.timeZone = timeZone
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        return "Google ended Docky's Google session on \(formatter.string(from: endedAt)). "
+        return "Google ended BetterDock's Google session on \(formatter.string(from: endedAt)). "
             + "Sign in again to resume Calendar and Tasks."
     }
 }

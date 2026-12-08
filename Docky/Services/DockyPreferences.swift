@@ -534,16 +534,16 @@ enum MaximizedWindowBehavior: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .ignore: String(localized: "Ignore")
-        case .hideDocky: String(localized: "Hide Docky")
+        case .hideDocky: String(localized: "Hide BetterDock")
         case .resizeWindow: String(localized: "Resize Windows")
         }
     }
 
     var detail: String {
         switch self {
-        case .ignore: String(localized: "Maximized windows render under Docky.")
-        case .hideDocky: String(localized: "Slide Docky off-screen while a maximized window is on its display, with edge-dwell to reveal.")
-        case .resizeWindow: String(localized: "When an app maximizes, shrink its window to leave room for Docky. Requires Accessibility permission and may not work for every app.")
+        case .ignore: String(localized: "Maximized windows render under BetterDock.")
+        case .hideDocky: String(localized: "Slide BetterDock off-screen while a maximized window is on its display, with edge-dwell to reveal.")
+        case .resizeWindow: String(localized: "When an app maximizes, shrink its window to leave room for BetterDock. Requires Accessibility permission and may not work for every app.")
         }
     }
 }
@@ -616,9 +616,9 @@ enum DockFullscreenBehavior: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .neverShow: String(localized: "Docky never appears over fullscreen apps, not even for a frame while you swipe between Spaces.")
-        case .revealOnEdge: String(localized: "Docky stays out of fullscreen Spaces until you dwell at its edge (see Reveal Delay).")
-        case .alwaysShow: String(localized: "Docky stays visible over fullscreen apps.")
+        case .neverShow: String(localized: "BetterDock never appears over fullscreen apps, not even for a frame while you swipe between Spaces.")
+        case .revealOnEdge: String(localized: "BetterDock stays out of fullscreen Spaces until you dwell at its edge (see Reveal Delay).")
+        case .alwaysShow: String(localized: "BetterDock stays visible over fullscreen apps.")
         }
     }
 

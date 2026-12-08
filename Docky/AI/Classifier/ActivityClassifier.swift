@@ -82,12 +82,13 @@ struct RuleClassifier: ActivityClassifying {
     let tier = ClassifierTier.rules
 
     /// Apps that are never on- or off-task by themselves.
-    static let neutralApps: Set<String> = [
+    static let neutralApps: Set<String> = Set([
         "com.apple.finder", "com.apple.dock", "com.apple.loginwindow", "com.apple.systemuiserver",
         "com.apple.controlcenter", "com.apple.notificationcenterui", "com.apple.Spotlight",
-        "com.local.Docky", "gt.quintero.Docky", "com.apple.ScreenSaver.Engine", "com.apple.UserNotificationCenter",
+        "com.apple.ScreenSaver.Engine", "com.apple.UserNotificationCenter",
         "com.apple.SecurityAgent", "com.raycast.macos", "com.runningwithcrayons.Alfred",
-    ]
+        AppIdentity.fallbackBundleIdentifier, AppIdentity.legacyBundleIdentifier,
+    ]).union(AppIdentity.previousIdentities.map(\.bundleIdentifier))
 
     func isAvailable() async -> Bool { true }
 

@@ -31,7 +31,7 @@ enum NudgeCacheMigrationPlan: SchemaMigrationPlan {
 }
 
 enum NudgeStorage {
-    /// `~/Library/Application Support/Docky Local/nudge`
+    /// `~/Library/Application Support/BetterDock/nudge`
     static var directoryURL: URL {
         AppIdentity.supportDirectoryURL.appendingPathComponent("nudge", isDirectory: true)
     }

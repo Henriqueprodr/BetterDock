@@ -6,7 +6,7 @@
 //  agent can read and reshape Docky: list/create/edit modes, switch mode,
 //  change settings, apply templates, triage held notifications.
 //
-//      claude mcp add docky -- ~/.local/bin/dockyctl mcp
+//      claude mcp add betterdock -- ~/.local/bin/betterdock mcp
 //
 //  Each tool maps onto a DockyCommandRouter command sent to the running
 //  dock (mode files also work offline).
@@ -39,7 +39,7 @@ struct MCPServer {
     private static let idProperty: [String: Any] = ["id": ["type": "string", "description": "Mode id (slug)"]]
 
     private let tools: [Tool] = [
-        Tool(name: "get_status", description: "Docky's current state: active mode, pending gated switch, focus session, latest activity classification, held notifications, classifier stats.", command: "status", properties: [:], required: []),
+        Tool(name: "get_status", description: "BetterDock's current state: active mode, pending gated switch, focus session, latest activity classification, held notifications, classifier stats.", command: "status", properties: [:], required: []),
         Tool(name: "list_modes", description: "List all modes (full mode objects).", command: "mode.list", properties: [:], required: []),
         Tool(name: "get_mode", description: "Get one mode.", command: "mode.get", properties: idProperty, required: ["id"]),
         Tool(name: "save_mode", description: "Create or replace a mode. Modes control which apps the dock shows (apps.dock), what's on-task (apps.focus) or a distraction (apps.distracting; bundle ids or web:<host>), notification policy (hold/allow/summarize with breakthrough rules), drift detection, entry friction countdowns, enter/exit actions and appearance overrides. Read get_mode first to edit; send the whole object.", command: "mode.save", properties: ["mode": FocusModeSchema.json], required: ["mode"]),
@@ -64,7 +64,7 @@ struct MCPServer {
         Tool(name: "get_activity", description: "Latest activity classification (app, title, which mode it belongs to, on-task or drifting, which classifier tier decided).", command: "activity.get", properties: [:], required: []),
         Tool(name: "list_profiles", description: "List dock profiles.", command: "profile.list", properties: [:], required: []),
         Tool(name: "switch_profile", description: "Switch the dock profile.", command: "profile.switch", properties: ["id": ["type": "string"]], required: ["id"]),
-        Tool(name: "reload_icons", description: "Clear and reload Docky's cached app and folder icons (optionally for one bundleID).", command: "icons.reload", properties: ["bundleID": ["type": "string"]], required: []),
+        Tool(name: "reload_icons", description: "Clear and reload BetterDock's cached app and folder icons (optionally for one bundleID).", command: "icons.reload", properties: ["bundleID": ["type": "string"]], required: []),
     ]
 
     func run() {
@@ -93,8 +93,8 @@ struct MCPServer {
             return result(id, [
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": "docky", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"],
-                "instructions": "Controls the Docky dock. Modes are workspaces (Writing, Building, …) that change the dock's apps, hold notifications and detect drift. Use list_modes / get_mode before editing; save_mode takes the full object.",
+                "serverInfo": ["name": "betterdock", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"],
+                "instructions": "Controls the BetterDock dock. Modes are workspaces (Writing, Building, …) that change the dock's apps, hold notifications and detect drift. Use list_modes / get_mode before editing; save_mode takes the full object.",
             ])
         case "ping":
             return result(id, [:])

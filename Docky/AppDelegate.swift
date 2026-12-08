@@ -27,7 +27,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// its timers and run loop and make hover, magnification and autohide lag.
     private var appNapActivity: NSObjectProtocol?
 
-    /// Modes, the command surface for dockyctl / MCP, templates, activity
+    /// Modes, the command surface for betterdock / MCP, templates, activity
     /// classification, notification triage and the Nudge engine.
     private func startForkServices() {
         ModeStore.shared.start()
@@ -41,6 +41,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        IdentityMigrator.runIfNeeded()
         LegacySettingsImporter.runIfNeeded()
         MediaRemoteHelperReaper.reapOrphansInBackground()
     }
@@ -50,7 +51,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // which would keep the Mac awake for as long as Docky runs.
         appNapActivity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep,
-            reason: "Docky is the dock and must respond immediately"
+            reason: "BetterDock is the dock and must respond immediately"
         )
 
         // Bound every AX call to 1s so a hung app can't stall the main run loop.
@@ -188,7 +189,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "profile":
             applyProfileAction(path: path, queryItems: queryItems)
         case "mode":
-            // docky-local://mode/<id>, /stay; ?force=1 skips the wait
+            // betterdock://mode/<id>, /stay; ?force=1 skips the wait
             let target = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             let force = queryItems.contains { $0.name == "force" && $0.value != "0" }
             switch target {
@@ -213,7 +214,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 try? TemplateStore.shared.apply(id: id, scope: scope)
             }
         case "nudge":
-            // docky-local://nudge/signin, /refresh, /test-alert, /panel, /settings
+            // betterdock://nudge/signin, /refresh, /test-alert, /panel, /settings
             switch path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) {
             case "signin", "sign-in": NudgeBridge.shared.signIn()
             case "refresh": NudgeBridge.shared.refresh()
@@ -328,9 +329,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
                 let alert = NSAlert()
                 alert.messageText = "Widget installed"
-                alert.informativeText = "Restart Docky to start using \(downloadURL.lastPathComponent)."
+                alert.informativeText = "Restart BetterDock to start using \(downloadURL.lastPathComponent)."
                 alert.alertStyle = .informational
-                alert.addButton(withTitle: "Restart Docky")
+                alert.addButton(withTitle: "Restart BetterDock")
                 alert.addButton(withTitle: "Later")
                 if alert.runModal() == .alertFirstButtonReturn {
                     NSApp.terminate(nil)
@@ -350,7 +351,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func presentLinkInstallsDisabledAlert() {
         let alert = NSAlert()
         alert.messageText = "Installing widgets from links is off"
-        alert.informativeText = "For safety, Docky won't install a widget from a link until you turn this on in Settings › Widget Store."
+        alert.informativeText = "For safety, BetterDock won't install a widget from a link until you turn this on in Settings › Widget Store."
         alert.alertStyle = .informational
         alert.addButton(withTitle: "Open Settings")
         alert.addButton(withTitle: "Cancel")
@@ -364,7 +365,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func confirmLinkInstall(host: String) -> Bool {
         let alert = NSAlert()
         alert.messageText = "Install a widget from “\(host)”?"
-        alert.informativeText = "Widgets are native plugins that run inside Docky with the same access Docky has — Accessibility, Automation, files, and more. Docky can't verify what a widget does. Only continue if you trust this source."
+        alert.informativeText = "Widgets are native plugins that run inside BetterDock with the same access BetterDock has — Accessibility, Automation, files, and more. BetterDock can't verify what a widget does. Only continue if you trust this source."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Download & Install")
@@ -542,34 +543,34 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc private func pinDefaultDockAppsForLoadTest(_ sender: Any?) {
         let pinnedCount = TileStore.shared.replacePinnedAppsWithDefaultDockAppsForLoadTest()
-        NSLog("[Docky] Debug load test pinned \(pinnedCount) default Dock apps")
+        NSLog("[BetterDock] Debug load test pinned \(pinnedCount) default Dock apps")
     }
 
     @objc private func pinEveryAppForLoadTest(_ sender: Any?) {
         let pinnedCount = TileStore.shared.replacePinnedAppsWithEveryInstalledAppForLoadTest()
-        NSLog("[Docky] Debug load test pinned \(pinnedCount) installed apps")
+        NSLog("[BetterDock] Debug load test pinned \(pinnedCount) installed apps")
     }
 
     @objc private func resetPinnedItemsToSystemDock(_ sender: Any?) {
         let pinnedCount = TileStore.shared.resetPinnedItemsToSystemDock()
-        NSLog("[Docky] Reset pinned items to \(pinnedCount) system Dock entries")
+        NSLog("[BetterDock] Reset pinned items to \(pinnedCount) system Dock entries")
     }
 
     @objc private func seedDummyDebugLayout(_ sender: Any?) {
         TileStore.shared.seedDummyDebugLayout()
-        NSLog("[Docky] Seeded dummy debug layout")
+        NSLog("[BetterDock] Seeded dummy debug layout")
     }
 
     @objc private func loadDemoDebugLayout(_ sender: Any?) {
         TileStore.shared.loadDemoDebugLayout()
-        NSLog("[Docky] Loaded demo debug layout")
+        NSLog("[BetterDock] Loaded demo debug layout")
     }
 
     @objc private func seedDummyWidgetDebugContent(_ sender: Any?) {
         RemindersService.shared.seedDummyDebugSnapshot()
         CalendarService.shared.seedDummyDebugSnapshot()
         WeatherService.shared.seedDummyDebugSnapshot()
-        NSLog("[Docky] Seeded dummy widget debug content")
+        NSLog("[BetterDock] Seeded dummy widget debug content")
     }
 
     @objc private func showDebugOnboarding(_ sender: Any?) {
@@ -587,9 +588,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
 
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.title = "Docky"
+        statusItem.button?.title = "BetterDock"
 
-        let debugMenu = NSMenu(title: "Docky")
+        let debugMenu = NSMenu(title: "BetterDock")
         let snapshotItem = NSMenuItem(
             title: "Show Dock Preferences and Settings",
             action: #selector(showDebugSnapshot(_:)),
@@ -647,7 +648,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         showOnboardingItem.target = self
 
         let overrideSettingsItem = NSMenuItem(
-            title: "Override Docky Settings with plist…",
+            title: "Override BetterDock Settings with plist…",
             action: #selector(overrideSettingsWithPlist(_:)),
             keyEquivalent: ""
         )
@@ -675,7 +676,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         checkForUpdatesItem.target = self
 
         let quitItem = NSMenuItem(
-            title: "Quit Docky",
+            title: "Quit BetterDock",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
@@ -812,7 +813,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
             let confirm = NSAlert()
             confirm.messageText = "Override \(dockyKeys.count) docky.* keys?"
-            confirm.informativeText = "Existing docky.* UserDefaults will be cleared first, then replaced with the values from \(url.lastPathComponent). Docky will relaunch after."
+            confirm.informativeText = "Existing docky.* UserDefaults will be cleared first, then replaced with the values from \(url.lastPathComponent). BetterDock will relaunch after."
             confirm.addButton(withTitle: "Override and Relaunch")
             confirm.addButton(withTitle: "Cancel")
             guard confirm.runModal() == .alertFirstButtonReturn else { return }
@@ -844,7 +845,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         do {
             try task.run()
         } catch {
-            NSLog("[Docky] Relaunch failed: \(error.localizedDescription)")
+            NSLog("[BetterDock] Relaunch failed: \(error.localizedDescription)")
             return
         }
         NSApp.terminate(nil)
@@ -869,7 +870,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let dockSettings = DockSettingsService.shared
 
         return [
-            "Docky Preferences",
+            "BetterDock Preferences",
             "---------------",
             "tileVerticalPadding: \(preferences.tileVerticalPadding)",
             "tileSpacing: \(preferences.tileSpacing)",

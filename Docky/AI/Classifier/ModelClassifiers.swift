@@ -182,7 +182,7 @@ struct ClaudeClassifier: ActivityClassifying {
                 reason: output.reason ?? ""
             )
         } catch {
-            NSLog("[Docky] Claude classifier failed: \(error.localizedDescription)")
+            NSLog("[BetterDock] Claude classifier failed: \(error.localizedDescription)")
             return nil
         }
     }

@@ -194,12 +194,20 @@ final class NudgeBridge {
         engine?.showTestAlert()
     }
 
+    /// Bundle ids of the standalone Nudge app (github.com/Henriqueprodr/Nudge),
+    /// current and pre-release.
+    private static let standaloneNudgeBundleIdentifiers = ["io.github.henriqueprodr.nudge", "com.local.Nudge"]
+
+    private var standaloneNudgeApps: [NSRunningApplication] {
+        Self.standaloneNudgeBundleIdentifiers.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
+    }
+
     /// Whether the standalone Nudge app is also running (its alerts would double up).
     var isStandaloneNudgeRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.local.Nudge").isEmpty
+        !standaloneNudgeApps.isEmpty
     }
 
     func quitStandaloneNudge() {
-        NSRunningApplication.runningApplications(withBundleIdentifier: "com.local.Nudge").forEach { $0.terminate() }
+        standaloneNudgeApps.forEach { $0.terminate() }
     }
 }

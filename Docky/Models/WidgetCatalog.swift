@@ -8,6 +8,8 @@ import Foundation
 enum WidgetOwnerBundleIdentifiers {
     static let calendar = "com.apple.iCal"
     static let reminders = "com.apple.reminders"
+    // Upstream Docky's built-in widget ids, kept verbatim: they are
+    // persisted in layouts and shared with upstream themes and settings.
     static let batteries = "gt.quintero.Docky.batteries"
     static let systemStatus = "gt.quintero.Docky.system-status"
     static let weather = "gt.quintero.Docky.weather"

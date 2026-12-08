@@ -13,7 +13,7 @@ final class KeychainGoogleCredentialStore: GoogleCredentialStore {
     private(set) var compatibilityMigrationFailed = false
 
     init(
-        service: String = "com.local.Docky.google-oauth",
+        service: String = AppIdentity.keychainService("google-oauth"),
         account: String = "google-account",
         legacyAccount: String = "google-tasks"
     ) {

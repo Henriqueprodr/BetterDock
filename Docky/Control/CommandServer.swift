@@ -2,7 +2,7 @@
 //  CommandServer.swift
 //  Docky
 //
-//  Receives commands from `dockyctl` / the MCP server over a distributed
+//  Receives commands from `betterdock` / the MCP server over a distributed
 //  notification and answers by writing `state/replies/<id>.json`. No
 //  sockets, no daemon: the CLI posts, the dock replies, the CLI reads.
 //
@@ -10,7 +10,7 @@
 import Foundation
 
 enum CommandTransport {
-    static let notificationName = Notification.Name("com.local.Docky.command")
+    static let notificationName = Notification.Name("\(AppIdentity.fallbackBundleIdentifier).command")
     static let jsonKey = "json"
     static let replyKey = "reply"
 
