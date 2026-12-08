@@ -131,6 +131,13 @@ enum DockyCTL {
             }
         case "claude":
             return ("claude.status", [:])
+        case "icons":
+            switch arg(0) ?? "reload" {
+            case "reload":
+                return ("icons.reload", arg(1).map { ["bundleID": .string($0)] } ?? [:])
+            default:
+                return nil
+            }
         default:
             return nil
         }
@@ -313,6 +320,7 @@ enum DockyCTL {
       dockyctl notifications [list] | release <id> | dismiss <id> | digest
       dockyctl activity                       latest activity classification
       dockyctl profile list | switch <name>
+      dockyctl icons reload [bundleID]        clear and reload cached app icons
       dockyctl claude                         Claude sign-in status
       dockyctl raw '{"cmd":"…","args":{…}}'
       dockyctl mcp                            MCP server on stdio (claude mcp add docky -- dockyctl mcp)

@@ -15,6 +15,18 @@ struct AppIconsSettingsView: View {
 
     var body: some View {
         Form {
+            Section("Icon Cache") {
+                HStack {
+                    Text("App icons update automatically when apps change on disk. Use this if macOS delayed an icon update.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Reload Icons") {
+                        IconCacheService.shared.invalidateAll(directoryChanged: true)
+                    }
+                }
+            }
+
             Section("Trash") {
                 Text("Pick custom images for the Trash tile's empty and full states. Both default to the system Trash icons.")
                     .foregroundStyle(.secondary)
@@ -110,7 +122,8 @@ struct AppIconsSettingsView: View {
     /// launch, drag) this re-fires `refreshOtherApps()` so a freshly
     /// pinned app moves out of "Other Apps" without a restart.
     private var dockBundleIDsSignature: String {
-        appEntries.map(\.bundleIdentifier).sorted().joined(separator: ",")
+        let ids = appEntries.map(\.bundleIdentifier).sorted().joined(separator: ",")
+        return "\(ids)|\(IconCacheService.shared.directoryRevision)"
     }
 
     /// Walks `/Applications`, `/System/Applications`, `~/Applications`

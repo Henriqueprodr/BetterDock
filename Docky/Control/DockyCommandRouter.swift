@@ -67,6 +67,7 @@ final class DockyCommandRouter {
         ("nudge.tasks", "Open Google Tasks (args: listID?)"),
         ("nudge.testAlert", "Show a sample alert next to the dock"),
         ("nudge.panel", "Show or hide the task panel (args: show)"),
+        ("icons.reload", "Reload cached app and folder icons (args: bundleID?)"),
     ]
 
     private init() {}
@@ -256,6 +257,21 @@ final class DockyCommandRouter {
             let show = args["show"]?.boolValue ?? !NudgeTaskPanelController.shared.isVisible
             show ? NudgeTaskPanelController.shared.show() : NudgeTaskPanelController.shared.hide()
             return .bool(show)
+
+        case "icons.reload":
+            if let bundleID = args["bundleID"]?.stringValue, !bundleID.isEmpty {
+                let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+                let paths: Set<String> = url.map { [$0.standardizedFileURL.path] } ?? []
+                IconCacheService.shared.invalidate(bundleIdentifiers: [bundleID], filePaths: paths)
+            } else {
+                IconCacheService.shared.invalidateAll(directoryChanged: true)
+            }
+            let rev = await withCheckedContinuation { continuation in
+                DispatchQueue.main.async {
+                    continuation.resume(returning: IconCacheService.shared.revision)
+                }
+            }
+            return .object(["reloaded": .bool(true), "revision": .number(Double(rev))])
 
         default:
             throw DockyCommandError.unknownCommand(cmd)

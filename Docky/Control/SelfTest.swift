@@ -85,6 +85,46 @@ enum SelfTest {
         let unknownSettings = BuiltInTemplates.all.flatMap { ($0.settings ?? [:]).keys }.filter { SettingsRegistry.shared.descriptors[$0] == nil }
         check(unknownSettings.isEmpty, "templates only use known settings \(unknownSettings)")
 
+        print("Icons")
+        check(
+            IconCacheService.enclosingAppBundlePath(for: "/Applications/Personal Assistant.app/Contents/Resources/icon.icns")
+                == "/Applications/Personal Assistant.app",
+            "extracts enclosing .app path from resource change"
+        )
+        check(
+            IconCacheService.enclosingAppBundlePath(for: "/Applications/Utilities/Terminal.app/Icon\r")
+                == "/Applications/Utilities/Terminal.app",
+            "extracts nested .app path from custom Icon file"
+        )
+        check(
+            IconCacheService.enclosingAppBundlePath(for: "/Applications/.Personal Assistant.app.icon-stage/Contents/Resources/icon.icns") == nil,
+            "ignores dot-prefixed staging bundles"
+        )
+        check(
+            IconCacheService.shouldInvalidateAppEvent(
+                path: "/Applications/Personal Assistant.app/Contents/Resources/icon.icns",
+                appBundlePath: "/Applications/Personal Assistant.app",
+                flags: 0
+            ),
+            "invalidates on Resources/.icns writes"
+        )
+        check(
+            !IconCacheService.shouldInvalidateAppEvent(
+                path: "/Applications/Personal Assistant.app/Contents/_CodeSignature/CodeResources",
+                appBundlePath: "/Applications/Personal Assistant.app",
+                flags: 0
+            ),
+            "ignores _CodeSignature writes"
+        )
+        let beforeRev = IconCacheService.shared.revision
+        let finderBundle = "com.apple.finder"
+        _ = IconCacheService.shared.icon(forBundleIdentifier: finderBundle)
+        check(IconCacheService.shared.cachedIcon(forBundleIdentifier: finderBundle) != nil, "caches icon on read")
+        IconCacheService.shared.invalidate(bundleIdentifiers: [finderBundle])
+        let afterRev = blocking { @MainActor in IconCacheService.shared.revision } ?? beforeRev
+        check(IconCacheService.shared.cachedIcon(forBundleIdentifier: finderBundle) == nil, "evicts cached icon cleanly")
+        check(afterRev > beforeRev, "bumps observable revision after invalidation")
+
         if CommandLine.arguments.contains("--models") {
             print("Model tiers")
             let ambiguous = ActivitySnapshot(bundleIdentifier: "com.example.editor", appName: "Scrivener", windowTitle: "Chapter 3 – Draft.scriv", host: nil, idleSeconds: 0, timestamp: Date())

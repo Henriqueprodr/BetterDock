@@ -145,7 +145,7 @@ struct FolderTileView: View {
     }
 
     private var reloadKey: String {
-        "\(tile.url.path)|\(permissions.userFolders)|\(tile.displayMode.rawValue)|\(tile.contentViewMode.rawValue)|\(tile.sortMode.rawValue)|\(folderAccess.changeToken)"
+        "\(tile.url.path)|\(permissions.userFolders)|\(tile.displayMode.rawValue)|\(tile.contentViewMode.rawValue)|\(tile.sortMode.rawValue)|\(folderAccess.changeToken)|\(IconCacheService.shared.revision)"
     }
 
     private var watcherOwnerID: String {

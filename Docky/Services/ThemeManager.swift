@@ -161,6 +161,7 @@ import Observation
         activeThemeID = id
         defaults.set(id, forKey: Keys.activeThemeID)
         ThemeAssetCache.shared.removeAll()
+        IconCacheService.shared.invalidateAll()
     }
 
     /// Clear the active theme. Appearance reads fall through to user
@@ -170,6 +171,7 @@ import Observation
         activeThemeID = nil
         defaults.removeObject(forKey: Keys.activeThemeID)
         ThemeAssetCache.shared.removeAll()
+        IconCacheService.shared.invalidateAll()
     }
 
     /// Re-scans the bundled + user themes directories and rebuilds
@@ -191,6 +193,7 @@ import Observation
 
         installedThemes = merged
         ThemeAssetCache.shared.removeAll()
+        IconCacheService.shared.invalidateAll()
 
         // If the active id no longer maps to an installed theme,
         // forget it so reads fall back to user/default values.

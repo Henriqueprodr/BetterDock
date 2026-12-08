@@ -65,6 +65,7 @@ struct MCPServer {
         Tool(name: "get_activity", description: "Latest activity classification (app, title, which mode it belongs to, on-task or drifting, which classifier tier decided).", command: "activity.get", properties: [:], required: []),
         Tool(name: "list_profiles", description: "List dock profiles.", command: "profile.list", properties: [:], required: []),
         Tool(name: "switch_profile", description: "Switch the dock profile.", command: "profile.switch", properties: ["id": ["type": "string"]], required: ["id"]),
+        Tool(name: "reload_icons", description: "Clear and reload Docky's cached app and folder icons (optionally for one bundleID).", command: "icons.reload", properties: ["bundleID": ["type": "string"]], required: []),
     ]
 
     func run() {

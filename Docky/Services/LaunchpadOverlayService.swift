@@ -282,7 +282,9 @@ final class LaunchpadOverlayService: ObservableObject {
         let scan = Self.scanApplications()
         // Warm icon cache off the main thread (the icon service is
         // thread-safe; the actual NSImage materializes on first read).
+        // Check timestamps first so replaced or re-signed bundles drop stale icons.
         for app in scan.appsByBundleID.values {
+            _ = IconCacheService.shared.refreshIfChanged(bundleIdentifier: app.bundleIdentifier)
             _ = IconCacheService.shared.icon(forBundleIdentifier: app.bundleIdentifier)
         }
         DispatchQueue.main.async { [weak self] in

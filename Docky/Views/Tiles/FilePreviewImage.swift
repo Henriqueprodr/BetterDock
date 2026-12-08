@@ -23,7 +23,7 @@ struct FilePreviewImage: View {
             .resizable()
             .interpolation(.high)
             .aspectRatio(contentMode: .fit)
-            .task(id: url) {
+            .task(id: "\(url.path)|\(IconCacheService.shared.revision)") {
                 let thumbnail = await IconCacheService.shared.loadPreviewThumbnailAsync(
                     forFileURL: url,
                     maxPixelSize: maxPixelSize

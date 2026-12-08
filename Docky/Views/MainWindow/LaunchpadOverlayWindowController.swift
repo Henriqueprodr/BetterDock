@@ -1650,7 +1650,7 @@ private struct AsyncAppIcon: View {
     }
 
     private var cacheKey: String {
-        "\(bundleIdentifier)|\(overrideURL?.path ?? "")"
+        "\(bundleIdentifier)|\(overrideURL?.path ?? "")|\(IconCacheService.shared.revision)"
     }
 
     private func loadIcon() async {
