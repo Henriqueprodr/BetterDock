@@ -1,15 +1,50 @@
+# --- build output ---
 build/
 DerivedData/
-*.xcodeproj/xcuserdata/
-*.xcworkspace/xcuserdata/
-.DS_Store
+dist/
+*.xcarchive
+*.dmg
+*.zip
+xcuserdata/
+*.xcuserstate
+.build/
 
-# Tooling
+# --- open-source-prep: private working state ---
+.oss/
+seeds.local/
+config.local.*
+*.local.xcconfig
+.env
+.env.*
+!.env.example
+.private/
+
+# --- local secrets & personal config (see README → Configuration) ---
+# Google OAuth Desktop client for Google Calendar/Tasks (contains a client secret)
+Config/Local/
+Docky/Nudge/GoogleOAuthClient.json
+*client_secret*.json
+*.p12
+*.mobileprovision
+
+# --- agent / editor notes ---
+CLAUDE.md
+AGENTS.md
 .claude/
+.codex/
+.cursor/
 
-# Python
+# --- backups & personal artefacts ---
+backup-*/
+*-backup-*/
+*.bak
+Screenshot *.png
+Screen Recording *.mov
+*.raw.plist
+
+# --- Python ---
 __pycache__/
 *.pyc
 
-# Google OAuth Desktop client for the Nudge engine (contains a client secret)
-Docky/Nudge/GoogleOAuthClient.json
+# --- macOS ---
+.DS_Store
