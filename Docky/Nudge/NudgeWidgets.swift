@@ -2,9 +2,9 @@
 //  NudgeWidgets.swift
 //  Docky
 //
-//  Dock widgets backed by NudgeCore (Google Calendar + Google Tasks, the
-//  reminder scheduler and nag engine from the Nudge app). The data comes
-//  from `NudgeBridge`, which owns the NudgeCore engine.
+//  Taps, context menus and per-tile settings for the Google-backed dock
+//  widgets. The views live in Nudge/UI: Up Next reuses the built-in calendar
+//  widget with a Google source, Tasks is GoogleTasksWidgetTileView.
 //
 
 import AppKit
@@ -17,7 +17,7 @@ enum NudgeWidgetActions {
             SettingsNavigator.shared.requestPane(id: "nudge")
             return
         }
-        if let event = bridge.nextEvent, let url = event.joinURL ?? event.htmlURL {
+        if let event = bridge.nextEvent, let url = event.joinURL ?? event.sourceURL {
             NSWorkspace.shared.open(url)
         } else if let url = URL(string: "https://calendar.google.com") {
             NSWorkspace.shared.open(url)
@@ -32,7 +32,7 @@ enum NudgeWidgetActions {
         if let url = URL(string: "https://tasks.google.com") { NSWorkspace.shared.open(url) }
     }
 
-    static func contextActions(for id: DockyWidgetID) -> [ContextAction] {
+    static func contextActions(for id: DockyWidgetID, widget: WidgetTile) -> [ContextAction] {
         let bridge = NudgeBridge.shared
         var actions: [ContextAction] = []
         if bridge.isConnected {
@@ -42,11 +42,30 @@ enum NudgeWidgetActions {
                 SettingsNavigator.shared.requestPane(id: "nudge")
             })
         }
-        if id == .nudgeTasks, bridge.isConnected {
-            for task in bridge.tasks.prefix(5) {
-                actions.append(.action(String(localized: "Complete “\(task.title)”")) { bridge.complete(task) })
+        switch id {
+        case .nudgeAgenda:
+            if let event = bridge.nextEvent, let join = event.joinURL {
+                actions.append(.action(String(localized: "Join “\(event.title)”")) { NSWorkspace.shared.open(join) })
             }
+            actions.append(.action(String(localized: "Open Google Calendar")) {
+                if let url = URL(string: "https://calendar.google.com") { NSWorkspace.shared.open(url) }
+            })
+        case .nudgeTasks:
+            let listID = widget.settings["taskListID"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+            if bridge.isConnected, let top = bridge.tasks(inList: listID).first {
+                actions.append(.action(String(localized: "Complete “\(top.title)”")) { bridge.complete(top) })
+            }
+            let panel = NudgeTaskPanelController.shared
+            actions.append(.action(panel.isVisible ? String(localized: "Hide Task Panel") : String(localized: "Show Task Panel")) {
+                panel.isVisible ? panel.hide() : panel.show()
+            })
+            actions.append(.action(String(localized: "Open Google Tasks")) {
+                if let url = URL(string: "https://tasks.google.com") { NSWorkspace.shared.open(url) }
+            })
+        default:
+            break
         }
+        actions.append(.divider)
         actions.append(.action(String(localized: "Nudge Settings…")) {
             SettingsNavigator.shared.requestPane(id: "nudge")
         })
@@ -54,117 +73,104 @@ enum NudgeWidgetActions {
     }
 }
 
-struct NudgeAgendaWidgetView: View {
-    let cornerRadius: CGFloat
-    let renderedSpan: TileSpan
-
-    @Bindable private var bridge = NudgeBridge.shared
+/// Per-tile settings for the Tasks widget: which Google Tasks list to show.
+struct NudgeTasksWidgetSettingsContent: View {
+    let tileID: String
+    private var bridge: NudgeBridge { .shared }
 
     var body: some View {
-        WidgetCard(cornerRadius: cornerRadius) {
-            if !bridge.isConnected {
-                ConnectPrompt(symbol: "calendar.badge.clock", text: "Connect Google Calendar")
-            } else if let event = bridge.nextEvent {
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            Circle().fill(Color(hex: event.colorHex) ?? .blue).frame(width: 6, height: 6)
-                            Text(event.relativeStart(from: context.date))
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(event.startsSoon(from: context.date) ? .orange : .white.opacity(0.7))
-                        }
-                        Text(event.title)
-                            .font(.system(size: renderedSpan == .two ? 11 : 13, weight: .semibold))
-                            .lineLimit(renderedSpan == .two ? 2 : 1)
-                        if renderedSpan != .two, let location = event.locationLine {
-                            Text(location).font(.system(size: 10)).opacity(0.65).lineLimit(1)
-                        }
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else {
-                ConnectPrompt(symbol: "checkmark.circle", text: "Nothing else today")
-            }
+        if bridge.taskLists.isEmpty {
+            Text(bridge.isConnected ? "No Google Tasks lists yet." : "Connect Google in Settings → Nudge to choose a list.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        } else {
+            ExternalWidgetSettingsForm(tileID: tileID, schema: [
+                WidgetSettingsField(
+                    id: "taskListID",
+                    label: String(localized: "List"),
+                    type: .select,
+                    defaultValue: .string(""),
+                    options: [.init(value: "", label: String(localized: "All lists"))]
+                        + bridge.taskLists.map { .init(value: $0.id, label: $0.title) }
+                ),
+            ])
         }
     }
 }
 
-struct NudgeTasksWidgetView: View {
-    let settings: WidgetSettings
-    let cornerRadius: CGFloat
-    let renderedSpan: TileSpan
+/// Per-tile settings for Up Next (Google): which Google calendars to show.
+/// Uses the same `calendar.calendarIDs` key as the built-in calendar widget.
+struct NudgeAgendaWidgetSettingsContent: View {
+    let tileID: String
 
-    @Bindable private var bridge = NudgeBridge.shared
+    @State private var included: Set<String> = []
+    private var bridge: NudgeBridge { .shared }
+    private let settingKey = "calendar.calendarIDs"
 
-    private var maxItems: Int {
-        let configured = Int(settings["maxItems"]?.doubleValue ?? 3)
-        return renderedSpan == .two ? min(configured, 2) : configured
+    private var choices: [CalendarDescriptor] {
+        bridge.calendars.filter { bridge.selectedCalendarIDs.contains($0.id) }
     }
 
     var body: some View {
-        WidgetCard(cornerRadius: cornerRadius) {
-            if !bridge.isConnected {
-                ConnectPrompt(symbol: "checklist", text: "Connect Google Tasks")
+        Group {
+            if choices.isEmpty {
+                Text(bridge.isConnected
+                    ? "No Google calendars are selected. Pick them in Settings → Nudge."
+                    : "Connect Google in Settings → Nudge to choose calendars.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                let list = settings["list"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
-                let tasks = bridge.tasks.filter { list == nil || $0.listTitle == list }.prefix(maxItems)
-                if tasks.isEmpty {
-                    ConnectPrompt(symbol: "checkmark.circle.fill", text: "All done")
-                } else {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(Array(tasks)) { task in
-                            HStack(spacing: 6) {
-                                Button {
-                                    bridge.complete(task)
-                                } label: {
-                                    Image(systemName: "circle")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(task.priorityColor)
-                                }
-                                .buttonStyle(.plain)
-                                Text(task.title)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
-                                if let due = task.dueBadge {
-                                    Text(due).font(.system(size: 9, weight: .semibold)).foregroundStyle(task.isOverdue ? .red : .white.opacity(0.6))
-                                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Show events from")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    ForEach(choices) { calendar in
+                        Toggle(isOn: binding(for: calendar.id)) {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(Color(nsColor: NSColor.fromNudgeHex(calendar.backgroundColorHex) ?? .systemBlue))
+                                    .frame(width: 10, height: 10)
+                                Text(calendar.title).lineLimit(1).truncationMode(.tail)
                             }
-                            .foregroundStyle(.white)
                         }
+                        .toggleStyle(.checkbox)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Text("All calendars are shown when none are selected.")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 2)
                 }
             }
         }
+        .onAppear(perform: load)
     }
-}
 
-private struct WidgetCard<Content: View>: View {
-    let cornerRadius: CGFloat
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).fill(.white.opacity(0.1)))
+    private func binding(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { included.contains(id) },
+            set: { isOn in
+                if isOn { included.insert(id) } else { included.remove(id) }
+                persist()
+            }
+        )
     }
-}
 
-private struct ConnectPrompt: View {
-    let symbol: String
-    let text: String
+    private func load() {
+        let available = Set(choices.map(\.id))
+        let stored = TileStore.shared.widgetSettings(tileID: tileID)?.stringList(settingKey) ?? []
+        let selection = available.intersection(stored)
+        included = selection.isEmpty ? available : selection
+    }
 
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-            Text(text).lineLimit(2)
+    private func persist() {
+        let available = Set(choices.map(\.id))
+        if included.isEmpty || included == available {
+            TileStore.shared.setWidgetSetting(tileID: tileID, key: settingKey, value: nil)
+        } else {
+            TileStore.shared.setWidgetSetting(tileID: tileID, key: settingKey, value: .stringList(Array(included)))
         }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.white.opacity(0.75))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

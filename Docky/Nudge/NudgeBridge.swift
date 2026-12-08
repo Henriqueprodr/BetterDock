@@ -2,110 +2,70 @@
 //  NudgeBridge.swift
 //  Docky
 //
-//  Docky's view of Nudge's functionality: Google sign-in, upcoming events,
-//  tasks, and reminder alerts. Backed by the NudgeCore engine.
+//  Docky's view of Nudge: Google sign-in, Google Calendar events, Google
+//  Tasks, and the dock-anchored alerts. Widgets, Settings and the task panel
+//  read this; it owns the NudgeEngine (see NudgeEngine.swift and Nudge/Core).
 //
 
 import AppKit
 import Foundation
 import Observation
-import SwiftUI
-
-nonisolated struct NudgeEventSummary: Identifiable, Equatable, Sendable {
-    let id: String
-    let title: String
-    let start: Date
-    let end: Date?
-    let isAllDay: Bool
-    let location: String?
-    let joinURL: URL?
-    let htmlURL: URL?
-    let colorHex: String?
-
-    var locationLine: String? {
-        if joinURL != nil { return "Video call" }
-        return location
-    }
-
-    func startsSoon(from now: Date) -> Bool {
-        let interval = start.timeIntervalSince(now)
-        return interval > -60 && interval < 10 * 60
-    }
-
-    func relativeStart(from now: Date) -> String {
-        if isAllDay { return "Today" }
-        let interval = start.timeIntervalSince(now)
-        if interval <= 0 { return "Now" }
-        if interval < 3600 { return "in \(Int((interval / 60).rounded(.up))) min" }
-        let formatter = DateFormatter()
-        formatter.dateStyle = Calendar.current.isDateInToday(start) ? .none : .short
-        formatter.timeStyle = .short
-        return formatter.string(from: start)
-    }
-}
-
-nonisolated struct NudgeTaskSummary: Identifiable, Equatable, Sendable {
-    enum Priority: String, Sendable { case high, medium, low, none }
-
-    let id: String
-    let listID: String
-    let listTitle: String
-    let title: String
-    let due: Date?
-    let priority: Priority
-    let webURL: URL?
-
-    var isOverdue: Bool {
-        guard let due else { return false }
-        return due < Calendar.current.startOfDay(for: Date())
-    }
-
-    var dueBadge: String? {
-        guard let due else { return nil }
-        let calendar = Calendar.current
-        if calendar.isDateInToday(due) { return "Today" }
-        if calendar.isDateInTomorrow(due) { return "Tmrw" }
-        if isOverdue { return "Overdue" }
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("MMMd")
-        return formatter.string(from: due)
-    }
-
-    var priorityColor: Color {
-        switch priority {
-        case .high: .red
-        case .medium: .orange
-        case .low: .blue
-        case .none: .white.opacity(0.7)
-        }
-    }
-}
+import UniformTypeIdentifiers
 
 @Observable
 final class NudgeBridge {
     static let shared = NudgeBridge()
 
-    private(set) var isConnected = false
-    private(set) var accountEmail: String?
-    private(set) var nextEvent: NudgeEventSummary?
-    private(set) var upcomingEvents: [NudgeEventSummary] = []
-    private(set) var tasks: [NudgeTaskSummary] = []
-    private(set) var statusMessage: String?
-    private(set) var isSigningIn = false
-
-    var engine: NudgeEngineAdapter?
+    private(set) var engine: NudgeEngine?
+    /// Upcoming events from the selected Google calendars, soonest first.
+    private(set) var upcomingEvents: [GoogleCalendarEventSnapshot] = []
+    /// Status line for the last OAuth-client import or account action.
+    private(set) var actionMessage: String?
 
     private init() {}
 
     func start() {
-        let adapter = NudgeEngineAdapter(bridge: self)
-        engine = adapter
-        adapter.start()
+        guard engine == nil else { return }
+        let engine = NudgeEngine()
+        engine.onCacheChange = { [weak self] in self?.reloadEvents() }
+        engine.onLifecycleRecovery = { [weak self] in
+            self?.reloadEvents()
+            NudgeTaskPanelController.shared.recoverAfterLifecycleChange()
+        }
+        self.engine = engine
+        engine.start()
+        reloadEvents()
+        NudgeTaskPanelController.shared.restoreIfEnabled()
     }
 
+    func stop() {
+        engine?.stop()
+    }
+
+    // MARK: Account
+
+    var isConnected: Bool { engine?.isSignedIn ?? false }
+    var isSigningIn: Bool { engine?.isAuthenticating ?? false }
+    var isOAuthClientConfigured: Bool { engine?.tasksSync.isOAuthClientConfigured ?? false }
+    var needsCalendarAccess: Bool { engine?.calendarSync.needsScopeUpgrade ?? false }
+    var signedInSince: Date? { engine?.tasksSync.signedInSince }
+    var oauthClientSource: GoogleOAuthClientConfigurationSource? { engine?.oauthConfiguration.source }
+    var hasImportedOAuthClient: Bool { engine?.oauthConfiguration.hasImportedConfiguration ?? false }
+
+    /// The Google account, read from the primary calendar's id (its email).
+    var accountEmail: String? {
+        engine?.calendarSync.calendars.first(where: \.isPrimary)?.id
+    }
+
+    var calendarStatus: String { engine?.calendarSync.statusMessage ?? "" }
+    var tasksStatus: String { engine?.tasksSync.authenticationStatusMessage ?? "" }
+    var calendarFreshness: String { engine?.calendarSync.metadata.freshnessSummary ?? "" }
+    var tasksFreshness: String { engine?.tasksSync.metadata.freshnessSummary ?? "" }
+
     func signIn() {
-        isSigningIn = true
-        engine?.signIn()
+        guard let engine else { return }
+        actionMessage = nil
+        Task { await engine.signIn() }
     }
 
     func signOut() {
@@ -116,32 +76,130 @@ final class NudgeBridge {
         engine?.refresh()
     }
 
-    func complete(_ task: NudgeTaskSummary) {
-        tasks.removeAll { $0.id == task.id }
-        engine?.complete(taskID: task.id, listID: task.listID)
+    /// Imports a Google "Desktop app" OAuth client JSON and uses it instead of
+    /// the one built into Docky.
+    func importOAuthClient() {
+        guard let engine else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose the OAuth client JSON downloaded from Google Cloud (Desktop app)."
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try engine.oauthConfiguration.importConfiguration(from: url)
+            engine.clientConfigurationDidChange()
+            actionMessage = "Imported. Sign in with Google to use this client."
+        } catch let error as GoogleOAuthClientConfigurationError {
+            actionMessage = error.userMessage
+        } catch {
+            actionMessage = "That file could not be imported."
+        }
     }
 
-    // Updated by the adapter.
-
-    func update(connected: Bool, email: String?) {
-        isConnected = connected
-        accountEmail = email
-        isSigningIn = false
+    func removeImportedOAuthClient() {
+        guard let engine else { return }
+        do {
+            try engine.oauthConfiguration.removeImportedConfiguration()
+            engine.clientConfigurationDidChange()
+            actionMessage = nil
+        } catch {
+            actionMessage = "The imported client could not be removed from the Keychain."
+        }
     }
 
-    func update(events: [NudgeEventSummary]) {
+    // MARK: Calendar
+
+    var calendars: [CalendarDescriptor] { engine?.calendarSync.calendars ?? [] }
+    var selectedCalendarIDs: Set<String> { engine?.calendarSync.selectedCalendarIdentifiers ?? [] }
+
+    func setCalendar(_ id: String, isSelected: Bool) {
+        guard let engine else { return }
+        Task {
+            await engine.calendarSync.setCalendar(id, isSelected: isSelected)
+            reloadEvents()
+        }
+    }
+
+    var nextEvent: GoogleCalendarEventSnapshot? {
         let now = Date()
-        upcomingEvents = events.sorted { $0.start < $1.start }
-        nextEvent = upcomingEvents.first { ($0.end ?? $0.start.addingTimeInterval(1800)) > now && !$0.isAllDay }
-            ?? upcomingEvents.first { Calendar.current.isDateInToday($0.start) }
+        return upcomingEvents.first { !$0.isAllDay && $0.endDate > now }
+            ?? upcomingEvents.first { Calendar.current.isDateInToday($0.startDate) }
     }
 
-    func update(tasks: [NudgeTaskSummary]) {
-        self.tasks = tasks
+    func calendarColorHex(for calendarID: String) -> String? {
+        calendars.first { $0.id == calendarID }?.backgroundColorHex
     }
 
-    func update(status: String?) {
-        statusMessage = status
-        if status != nil { isSigningIn = false }
+    private func reloadEvents() {
+        guard let engine else { return }
+        let now = Date()
+        let horizon = now.addingTimeInterval(30 * 24 * 60 * 60)
+        let selected = engine.calendarSync.selectedCalendarIdentifiers
+        upcomingEvents = engine.calendarEvents
+            .filter { selected.contains($0.calendarIdentifier) && $0.endDate > now && $0.startDate < horizon }
+            .sorted { ($0.startDate, $0.title) < ($1.startDate, $1.title) }
+    }
+
+    // MARK: Tasks
+
+    var taskLists: [TaskList] { engine?.taskStore.taskLists ?? [] }
+    var priorityPalette: TaskPriorityPalette { engine?.taskStore.state.priorityPalette ?? .defaultValue }
+    var taskActionError: String? { engine?.taskActions.errorMessage }
+
+    func tasks(inList listID: String? = nil) -> [TaskItem] {
+        engine?.taskStore.visibleTasks(inList: listID) ?? []
+    }
+
+    func isCompleting(_ task: TaskItem) -> Bool {
+        engine?.taskStore.isCompleting(task) ?? false
+    }
+
+    func complete(_ task: TaskItem) {
+        guard let store = engine?.taskStore else { return }
+        Task { await store.complete(task) }
+    }
+
+    func open(_ task: TaskItem) {
+        engine?.taskStore.open(task)
+    }
+
+    func snooze(_ task: TaskItem, for interval: TimeInterval) {
+        engine?.taskStore.snooze(task, for: interval)
+    }
+
+    /// Hides the task until 9:00 tomorrow.
+    func snoozeUntilTomorrow(_ task: TaskItem) {
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date()
+        let nineAM = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+        snooze(task, for: nineAM.timeIntervalSinceNow)
+    }
+
+    func setPriority(_ priority: TaskPriority, for task: TaskItem) {
+        engine?.taskStore.setPriority(priority, for: task)
+    }
+
+    func setTimeOverride(_ task: TaskItem, hour: Int?, minute: Int?) {
+        engine?.taskStore.setTimeOverride(task, hour: hour, minute: minute)
+    }
+
+    func priorityColorHex(for priority: TaskPriority) -> String? {
+        priorityPalette.colorHex(for: priority)
+    }
+
+    // MARK: Alerts
+
+    func showTestAlert() {
+        engine?.showTestAlert()
+    }
+
+    /// Whether the standalone Nudge app is also running (its alerts would double up).
+    var isStandaloneNudgeRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.local.Nudge").isEmpty
+    }
+
+    func quitStandaloneNudge() {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.local.Nudge").forEach { $0.terminate() }
     }
 }

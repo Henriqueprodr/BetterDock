@@ -173,6 +173,42 @@ final class NotificationHub {
         StatusPublisher.shared.scheduleWrite()
     }
 
+    /// Whether Docky's own alerts (Google Calendar reminders, task nags)
+    /// should wait instead of showing: an active mode holds by default and
+    /// doesn't list `.reminders` as able to break through.
+    func holdsDockyReminders() -> Bool {
+        guard let mode = ModeStore.shared.activeMode, let policy = mode.notifications else { return false }
+        guard (policy.default ?? .allow) != .allow else { return false }
+        return policy.breakthrough?.contains(.reminders) != true
+    }
+
+    /// Keeps one of Docky's own alerts behind the badge of the mode it
+    /// belongs to (the first mode that lets notifications through), shown
+    /// with the digest when that mode is entered.
+    func holdDockyReminder(id: String, source: String, title: String, body: String, date: Date) {
+        guard let mode = ModeStore.shared.activeMode else { return }
+        let heldFor = ModeStore.shared.modes.first { $0.id != mode.id && $0.notifications?.default == .allow }?.id
+        let item = HeldNotification(
+            id: "docky-reminder:\(id)",
+            bundleIdentifier: AppIdentity.bundleIdentifier,
+            appName: source,
+            sender: nil,
+            title: title,
+            subtitle: nil,
+            body: body,
+            date: date,
+            heldForModeID: heldFor,
+            urgency: .normal,
+            tag: .init(label: "Reminder", detail: nil),
+            summary: nil
+        )
+        guard !held.contains(where: { $0.id == item.id }) else { return }
+        held.append(item)
+        if held.count > 200 { held.removeFirst(held.count - 200) }
+        persist()
+        StatusPublisher.shared.scheduleWrite()
+    }
+
     // MARK: Presentation
 
     func present(_ item: HeldNotification) {

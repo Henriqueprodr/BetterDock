@@ -211,6 +211,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let scope: DockTemplate.ApplyScope = queryItems.contains { $0.name == "scope" && $0.value == "appearance" } ? .appearance : .everything
                 try? TemplateStore.shared.apply(id: id, scope: scope)
             }
+        case "nudge":
+            // docky-local://nudge/signin, /refresh, /test-alert, /panel, /settings
+            switch path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) {
+            case "signin", "sign-in": NudgeBridge.shared.signIn()
+            case "refresh": NudgeBridge.shared.refresh()
+            case "test-alert": NudgeBridge.shared.showTestAlert()
+            case "panel":
+                let panel = NudgeTaskPanelController.shared
+                panel.isVisible ? panel.hide() : panel.show()
+            default: SettingsNavigator.shared.requestPane(id: "nudge")
+            }
         case "command":
             if let json = queryItems.first(where: { $0.name == "json" })?.value {
                 Task { _ = await DockyCommandRouter.shared.handle(json: json) }
@@ -369,6 +380,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillTerminate(_ aNotification: Notification) {
+        NudgeBridge.shared.stop()
         MediaPlaybackService.stopHelperForTermination()
         if SystemDockVisibilityService.shared.hasSnapshot {
             SystemDockVisibilityService.shared.restore()

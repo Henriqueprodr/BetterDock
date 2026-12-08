@@ -2,8 +2,8 @@
 //  ClaudeAutomationSettingsViews.swift
 //  Docky
 //
-//  Claude (your subscription via Claude Code), Automation (dockyctl, MCP,
-//  URL scheme, config files) and Nudge (Google Calendar & Tasks).
+//  Claude (your subscription via Claude Code) and Automation (dockyctl, MCP,
+//  URL scheme, config files). Nudge's pane is in Nudge/UI/NudgeSettingsView.swift.
 //
 
 import AppKit
@@ -191,55 +191,5 @@ struct AutomationSettingsView: View {
                 message = error.localizedDescription
             }
         }
-    }
-}
-
-struct NudgeSettingsView: View {
-    @Bindable private var bridge = NudgeBridge.shared
-
-    var body: some View {
-        Form {
-            Section("Google") {
-                Text("Nudge's calendar reminders, Google Tasks and nag engine, inside the dock. Add the Up Next and Tasks widgets from the dock editor.")
-                    .font(.callout).foregroundStyle(.secondary)
-                if bridge.isConnected {
-                    LabeledContent("Signed in") { Text(bridge.accountEmail ?? "Google account") }
-                    HStack {
-                        Button("Refresh") { bridge.refresh() }
-                        Button("Sign Out", role: .destructive) { bridge.signOut() }
-                    }
-                } else {
-                    Button(bridge.isSigningIn ? "Waiting for the browser…" : "Sign in with Google") { bridge.signIn() }
-                        .disabled(bridge.isSigningIn)
-                }
-                if let status = bridge.statusMessage {
-                    Text(status).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if bridge.isConnected {
-                Section("Up next") {
-                    if bridge.upcomingEvents.isEmpty {
-                        Text("No upcoming events").foregroundStyle(.secondary)
-                    }
-                    ForEach(bridge.upcomingEvents.prefix(5)) { event in
-                        LabeledContent(event.title) { Text(event.relativeStart(from: Date())).foregroundStyle(.secondary) }
-                    }
-                }
-                Section("Tasks") {
-                    if bridge.tasks.isEmpty {
-                        Text("No open tasks").foregroundStyle(.secondary)
-                    }
-                    ForEach(bridge.tasks.prefix(8)) { task in
-                        HStack {
-                            Button { bridge.complete(task) } label: { Image(systemName: "circle") }.buttonStyle(.plain)
-                            Text(task.title)
-                            Spacer()
-                            if let badge = task.dueBadge { Text(badge).font(.caption).foregroundStyle(task.isOverdue ? .red : .secondary) }
-                        }
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
     }
 }

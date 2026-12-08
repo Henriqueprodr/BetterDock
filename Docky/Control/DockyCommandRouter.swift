@@ -60,6 +60,13 @@ final class DockyCommandRouter {
         ("profile.list", "List dock profiles"),
         ("profile.switch", "Switch dock profile (args: id or name)"),
         ("claude.status", "Claude sign-in status"),
+        ("nudge.status", "Google account, calendar and tasks sync status, next nag"),
+        ("nudge.signin", "Start Google sign-in in the browser"),
+        ("nudge.refresh", "Refresh Google Calendar and Google Tasks"),
+        ("nudge.events", "Upcoming Google Calendar events (args: limit?)"),
+        ("nudge.tasks", "Open Google Tasks (args: listID?)"),
+        ("nudge.testAlert", "Show a sample alert next to the dock"),
+        ("nudge.panel", "Show or hide the task panel (args: show)"),
     ]
 
     private init() {}
@@ -198,6 +205,57 @@ final class DockyCommandRouter {
 
         case "claude.status":
             return .string(await ClaudeCLI.shared.authStatus().summary)
+
+        // Nudge (Google Calendar & Tasks)
+        case "nudge.status":
+            let bridge = NudgeBridge.shared
+            return .object([
+                "connected": .bool(bridge.isConnected),
+                "account": bridge.accountEmail.map(AnyJSON.string) ?? .null,
+                "oauthClient": bridge.oauthClientSource.map { .string($0.label) } ?? .null,
+                "calendar": .string(bridge.calendarStatus),
+                "calendarFreshness": .string(bridge.calendarFreshness),
+                "tasks": .string(bridge.tasksStatus),
+                "tasksFreshness": .string(bridge.tasksFreshness),
+                "upcomingEvents": .number(Double(bridge.upcomingEvents.count)),
+                "openTasks": .number(Double(bridge.tasks().count)),
+                "nextNag": bridge.engine?.taskNags.nextNagDate.map { .string(ISO8601DateFormatter().string(from: $0)) } ?? .null,
+            ])
+        case "nudge.signin":
+            NudgeBridge.shared.signIn()
+            return .bool(true)
+        case "nudge.refresh":
+            NudgeBridge.shared.refresh()
+            return .bool(true)
+        case "nudge.events":
+            let limit = Int(args["limit"]?.doubleValue ?? 10)
+            let formatter = ISO8601DateFormatter()
+            return .array(NudgeBridge.shared.upcomingEvents.prefix(limit).map { event in
+                .object([
+                    "title": .string(event.title),
+                    "start": .string(formatter.string(from: event.startDate)),
+                    "end": .string(formatter.string(from: event.endDate)),
+                    "allDay": .bool(event.isAllDay),
+                    "calendar": .string(event.calendarTitle),
+                    "join": event.joinURL.map { .string($0.absoluteString) } ?? .null,
+                ])
+            })
+        case "nudge.tasks":
+            return .array(NudgeBridge.shared.tasks(inList: args["listID"]?.stringValue).map { task in
+                .object([
+                    "id": .string(task.id),
+                    "title": .string(task.title),
+                    "priority": .string(task.priority.rawValue),
+                    "due": task.dueDate.map { .string(String(format: "%04d-%02d-%02d", $0.year, $0.month, $0.day)) } ?? .null,
+                ])
+            })
+        case "nudge.testAlert":
+            NudgeBridge.shared.showTestAlert()
+            return .bool(true)
+        case "nudge.panel":
+            let show = args["show"]?.boolValue ?? !NudgeTaskPanelController.shared.isVisible
+            show ? NudgeTaskPanelController.shared.show() : NudgeTaskPanelController.shared.hide()
+            return .bool(show)
 
         default:
             throw DockyCommandError.unknownCommand(cmd)

@@ -278,6 +278,9 @@ struct CalendarEventSnapshot: Equatable {
     let calendarTitle: String
     let color: NSColor
     let quickJoinURL: URL?
+    /// Where "Open" goes. nil for EventKit events (they open in Calendar.app
+    /// via `ical://`); the event's web link for Google Calendar events.
+    var openURL: URL? = nil
 
     nonisolated init(event: EKEvent) {
         eventIdentifier = event.eventIdentifier ?? event.calendarItemIdentifier
@@ -293,7 +296,6 @@ struct CalendarEventSnapshot: Equatable {
         quickJoinURL = Self.resolveQuickJoinURL(for: event, location: location)
     }
 
-    #if DEBUG
     init(
         eventIdentifier: String = UUID().uuidString,
         calendarIdentifier: String = UUID().uuidString,
@@ -304,7 +306,8 @@ struct CalendarEventSnapshot: Equatable {
         location: String,
         calendarTitle: String,
         color: NSColor,
-        quickJoinURL: URL?
+        quickJoinURL: URL?,
+        openURL: URL? = nil
     ) {
         self.eventIdentifier = eventIdentifier
         self.calendarIdentifier = calendarIdentifier
@@ -316,8 +319,8 @@ struct CalendarEventSnapshot: Equatable {
         self.calendarTitle = calendarTitle
         self.color = color
         self.quickJoinURL = quickJoinURL
+        self.openURL = openURL
     }
-    #endif
 
     private nonisolated static func resolveQuickJoinURL(for event: EKEvent, location: String) -> URL? {
         if let directURL = normalizedJoinURL(event.url) {

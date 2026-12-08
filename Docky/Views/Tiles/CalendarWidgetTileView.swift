@@ -6,8 +6,16 @@
 import AppKit
 import SwiftUI
 
+/// Where the calendar widget's events come from: macOS Calendar (EventKit)
+/// or Google Calendar through Nudge.
+enum CalendarWidgetSource {
+    case eventKit
+    case google
+}
+
 struct CalendarWidgetTileView: View {
     @Environment(\.widgetTextScale) private var textScale
+    @Environment(\.widgetExpansionActions) private var expansionActions
 
     let tile: WidgetTile
     let cornerRadius: CGFloat
@@ -15,8 +23,32 @@ struct CalendarWidgetTileView: View {
     let isWithinStack: Bool
     var isExpanded: Bool = false
     var isExpandedPreviewOpen: Bool = false
+    var source: CalendarWidgetSource = .eventKit
 
     @ObservedObject private var calendar = CalendarService.shared
+    private var google: NudgeBridge { .shared }
+
+    private var isGoogle: Bool { source == .google }
+
+    /// Whether the source can be read: Calendar access, or a Google sign-in.
+    private var hasAccess: Bool {
+        isGoogle ? google.isConnected : calendar.permissionStatus == .granted
+    }
+
+    private var sourceEvents: [CalendarEventSnapshot] {
+        isGoogle ? google.upcomingEvents.map(CalendarEventSnapshot.init(google:)) : calendar.upcomingEvents
+    }
+
+    private var isLoading: Bool {
+        isGoogle ? google.isSigningIn : calendar.isLoading
+    }
+
+    private var lastErrorDescription: String? {
+        guard isGoogle else { return calendar.lastErrorDescription }
+        return google.upcomingEvents.isEmpty && google.engine?.calendarSync.metadata.status == .failed
+            ? google.calendarStatus
+            : nil
+    }
 
     private var showsDateVariant: Bool {
         tile.kind == .calendarDate
@@ -30,15 +62,15 @@ struct CalendarWidgetTileView: View {
     /// Upcoming events filtered to the configured calendars; full list when none set.
     private var displayedEvents: [CalendarEventSnapshot] {
         let ids = configuredCalendarIDs
-        guard !ids.isEmpty else { return calendar.upcomingEvents }
+        guard !ids.isEmpty else { return sourceEvents }
         let allowed = Set(ids)
-        return calendar.upcomingEvents.filter { allowed.contains($0.calendarIdentifier) }
+        return sourceEvents.filter { allowed.contains($0.calendarIdentifier) }
     }
 
     /// Next event from the filtered set, mirroring the service's selection (first non-all-day, else first).
     private var displayedNextEvent: CalendarEventSnapshot? {
         let ids = configuredCalendarIDs
-        guard !ids.isEmpty else { return calendar.nextEvent }
+        guard !ids.isEmpty || isGoogle else { return calendar.nextEvent }
         let events = displayedEvents
         return events.first(where: { !$0.isAllDay }) ?? events.first
     }
@@ -54,12 +86,8 @@ struct CalendarWidgetTileView: View {
                 let expandedLayout = expandedLayout(in: proxy.size)
 
                 ZStack {
-                    Color(nsColor: backgroundTintColor)
-                        .dockyGlassBorder(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-
-                    if !isWithinStack {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                    if !isExpanded {
+                        WidgetCardSurface(cornerRadius: cornerRadius, isWithinStack: isWithinStack)
                     }
 
                     content(layout: layout, now: context.date)
@@ -82,7 +110,7 @@ struct CalendarWidgetTileView: View {
         .animation(.easeOut(duration: 0.12), value: isExpandedPreviewOpen)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .task {
-            calendar.ensureFreshEvent()
+            if !isGoogle { calendar.ensureFreshEvent() }
         }
     }
 
@@ -92,7 +120,7 @@ struct CalendarWidgetTileView: View {
             // The date variant only renders the calendar day, which needs no
             // EventKit access, so it never shows the permission CTA.
             dateOneUp(layout: layout, now: now)
-        } else if calendar.permissionStatus != .granted {
+        } else if !hasAccess {
             permissionCTA(isExpanded: false)
         } else if let event = displayedNextEvent {
             switch renderedSpan {
@@ -108,7 +136,21 @@ struct CalendarWidgetTileView: View {
         }
     }
 
+    @ViewBuilder
     private func permissionCTA(isExpanded: Bool) -> some View {
+        if isGoogle {
+            GoogleConnectCTAView(
+                symbol: "calendar",
+                reason: "Show your Google Calendar.",
+                renderedSpan: renderedSpan,
+                isExpanded: isExpanded
+            )
+        } else {
+            eventKitPermissionCTA(isExpanded: isExpanded)
+        }
+    }
+
+    private func eventKitPermissionCTA(isExpanded: Bool) -> some View {
         WidgetPermissionCTAView(
             permission: .calendar,
             status: calendar.permissionStatus,
@@ -141,17 +183,15 @@ struct CalendarWidgetTileView: View {
         VStack(spacing: layout.stackSpacing) {
             Text("UP NEXT")
                 .font(.system(size: layout.captionFontSize, weight: .semibold))
-                .foregroundStyle(Color.primary.opacity(0.72))
+                .foregroundStyle(Color.white.opacity(0.60))
 
             Text(shortTimeText(for: event, now: now))
-                .font(.system(size: layout.prominentFontSize * 0.75, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.primary.opacity(0.98))
+                .font(.system(size: layout.prominentFontSize * 0.72, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.white.opacity(0.96))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
 
-            Circle()
-                .fill(Color(nsColor: event.color).opacity(0.92))
-                .frame(width: 6, height: 6)
+            WidgetStatusDot(color: Color(nsColor: event.color).opacity(0.95), size: 6)
         }
         .padding(layout.contentPadding / 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -159,19 +199,21 @@ struct CalendarWidgetTileView: View {
 
     private func twoUp(event: CalendarEventSnapshot, layout: LayoutMetrics, now: Date) -> some View {
         HStack(spacing: layout.contentGap) {
-            eventAccent(event: event, layout: layout)
+            dateBadge(size: layout.badgeSize, layout: layout, now: now)
 
-            VStack(alignment: .leading, spacing: layout.stackSpacing) {
-                Text("UP NEXT")
-                    .font(.system(size: layout.captionFontSize, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.72))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    WidgetStatusDot(color: Color(nsColor: event.color), size: 7)
+                    Text(event.title)
+                        .font(.system(size: layout.titleFontSize, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.96))
+                        .lineLimit(1)
+                }
 
-                Text(event.title)
-                    .font(.system(size: layout.titleFontSize, weight: .bold))
-                    .foregroundStyle(Color.primary.opacity(0.98))
-                    .lineLimit(2)
-
-                scheduleRow(for: event, layout: layout, now: now, opacity: 0.82)
+                Text(shortTimeText(for: event, now: now))
+                    .font(.system(size: layout.detailFontSize, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 0)
@@ -182,90 +224,155 @@ struct CalendarWidgetTileView: View {
 
     private func threeUp(event: CalendarEventSnapshot, layout: LayoutMetrics, now: Date) -> some View {
         HStack(spacing: layout.contentGap) {
-            eventAccent(event: event, layout: layout)
+            dateBadge(size: layout.badgeSize, layout: layout, now: now)
 
-            VStack(alignment: .leading, spacing: layout.stackSpacing) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text("UP NEXT")
-                        .font(.system(size: layout.captionFontSize, weight: .semibold))
-                        .foregroundStyle(Color.primary.opacity(0.72))
-
-                    Text(event.calendarTitle)
-                        .font(.system(size: layout.captionFontSize, weight: .medium))
-                        .foregroundStyle(Color.primary.opacity(0.58))
+                    WidgetStatusDot(color: Color(nsColor: event.color), size: 7)
+                    Text(event.title)
+                        .font(.system(size: layout.titleFontSize, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.96))
                         .lineLimit(1)
                 }
 
-                Text(event.title)
-                    .font(.system(size: layout.titleFontSize, weight: .bold))
-                    .foregroundStyle(Color.primary.opacity(0.98))
-                    .lineLimit(2)
-
-                scheduleRow(for: event, layout: layout, now: now, opacity: 0.84)
+                Text(shortTimeText(for: event, now: now))
+                    .font(.system(size: layout.detailFontSize, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 0)
+
+            if let quickJoinURL = event.quickJoinURL {
+                WidgetTrailingCircleButton(
+                    systemName: "video.fill",
+                    size: layout.actionButtonSize,
+                    helpText: "Join meeting"
+                ) {
+                    NSWorkspace.shared.open(quickJoinURL)
+                }
+            }
         }
-        .padding(layout.contentPadding)
-        .padding(.horizontal, (cornerRadius - layout.contentPadding) / 2)
+        .padding(.horizontal, layout.contentPadding + 2)
+        .padding(.vertical, layout.contentPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private func dateBadge(size: CGFloat, layout: LayoutMetrics, now: Date) -> some View {
+        WidgetInsetBadge(size: size) {
+            VStack(spacing: 0) {
+                Text(shortWeekdayText(for: now))
+                    .font(.system(size: max(8, size * 0.24), weight: .bold))
+                    .foregroundStyle(Color(red: 0.94, green: 0.28, blue: 0.28))
+                    .tracking(0.4)
+                Text(dayNumberText(for: now))
+                    .font(.system(size: max(12, size * 0.44), weight: .regular))
+                    .foregroundStyle(Color.white.opacity(0.96))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+        }
     }
 
     @ViewBuilder
     private func expandedContent(layout: ExpandedLayoutMetrics, now: Date) -> some View {
-        if calendar.permissionStatus != .granted {
-            permissionCTA(isExpanded: true)
-        } else if displayedEvents.isEmpty {
-            expandedEmpty(layout: layout, now: now)
-        } else {
-            expandedAgenda(layout: layout, now: now)
+        WidgetPopoverShell(title: "Calendar", cornerRadius: cornerRadius) {
+            if !hasAccess {
+                permissionCTA(isExpanded: true)
+            } else if displayedEvents.isEmpty {
+                expandedEmpty(layout: layout, now: now)
+            } else {
+                expandedAgenda(layout: layout, now: now)
+            }
         }
     }
 
     private func expandedAgenda(layout: ExpandedLayoutMetrics, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: layout.sectionSpacing) {
-            expandedHeader(layout: layout, now: now)
-            expandedEventList(layout: layout, now: now)
-        }
-        .padding(layout.contentPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
+        let timedSections = expandedTimedSections(now: now)
+        let allDayEvents = displayedEvents.filter(\.isAllDay)
 
-    private func expandedHeader(layout: ExpandedLayoutMetrics, now: Date) -> some View {
-        Text(headerDateText(for: now))
-            .font(.system(size: layout.headerFontSize, weight: .semibold))
-            .foregroundStyle(Color.red)
-            .lineLimit(1)
-            .tracking(0.4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                Text(timedSections.first?.title ?? "Today")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.58))
+                Spacer(minLength: 0)
+                WidgetPopoverPillButton(title: "Calendars...") {
+                    expansionActions.onOpenSettings?()
+                }
+            }
 
-    private func expandedEventList(layout: ExpandedLayoutMetrics, now: Date) -> some View {
-        let sections = expandedSections(now: now)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(timedSections) { section in
+                        VStack(alignment: .leading, spacing: 10) {
+                            if section.id != timedSections.first?.id {
+                                Text(section.title)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.55))
+                                    .padding(.top, 4)
+                            }
+                            ForEach(Array(section.events.enumerated()), id: \.offset) { _, event in
+                                ExpandedEventRow(
+                                    event: event,
+                                    opensInGoogle: isGoogle,
+                                    scheduleText: popoverSubtitle(for: event),
+                                    layout: layout
+                                )
+                            }
+                        }
+                    }
 
-        return ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: layout.sectionGroupSpacing) {
-                ForEach(sections) { section in
-                    VStack(alignment: .leading, spacing: layout.eventRowSpacing) {
-                        Text(section.title)
-                            .font(.system(size: layout.sectionTitleFontSize, weight: .semibold))
-                            .foregroundStyle(Color.primary.opacity(0.55))
-                            .tracking(0.5)
-                            .textCase(.uppercase)
+                    if !allDayEvents.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("All day")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.55))
+                                .padding(.top, 4)
 
-                        ForEach(Array(section.events.enumerated()), id: \.offset) { _, event in
-                            ExpandedEventRow(
-                                event: event,
-                                scheduleText: expandedScheduleText(for: event, now: now),
-                                layout: layout
-                            )
+                            ForEach(Array(allDayEvents.enumerated()), id: \.offset) { _, event in
+                                ExpandedEventRow(
+                                    event: event,
+                                    opensInGoogle: isGoogle,
+                                    scheduleText: popoverSubtitle(for: event),
+                                    layout: layout
+                                )
+                            }
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func popoverSubtitle(for event: CalendarEventSnapshot) -> String {
+        let timePart = event.isAllDay ? "All day" : timeFormatter.string(from: event.startDate)
+        return event.calendarTitle.isEmpty ? timePart : "\(timePart) · \(event.calendarTitle)"
+    }
+
+    private func expandedTimedSections(now: Date) -> [ExpandedAgendaSection] {
+        let calendarRef = Calendar.autoupdatingCurrent
+
+        var orderedDayKeys: [Date] = []
+        var grouped: [Date: [CalendarEventSnapshot]] = [:]
+
+        for event in displayedEvents where !event.isAllDay {
+            let dayKey = calendarRef.startOfDay(for: event.startDate)
+            if grouped[dayKey] == nil {
+                orderedDayKeys.append(dayKey)
+            }
+            grouped[dayKey, default: []].append(event)
+        }
+
+        return orderedDayKeys.map { dayKey in
+            ExpandedAgendaSection(
+                id: dayKey,
+                title: sectionTitle(for: dayKey, now: now),
+                events: grouped[dayKey] ?? []
+            )
+        }
     }
 
     private func expandedSections(now: Date) -> [ExpandedAgendaSection] {
@@ -307,25 +414,33 @@ struct CalendarWidgetTileView: View {
     }
 
     private func expandedEmpty(layout: ExpandedLayoutMetrics, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: layout.sectionSpacing) {
-            expandedHeader(layout: layout, now: now)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                Text("Today")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.58))
+                Spacer(minLength: 0)
+                WidgetPopoverPillButton(title: "Calendars...") {
+                    expansionActions.onOpenSettings?()
+                }
+            }
 
             Spacer(minLength: 0)
 
-            VStack(spacing: layout.stackSpacing) {
-                Image(systemName: calendar.lastErrorDescription == nil ? "calendar.badge.clock" : "calendar.badge.exclamationmark")
-                    .font(.system(size: layout.emptyIconSize, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.84))
+            VStack(spacing: 6) {
+                Image(systemName: lastErrorDescription == nil ? "calendar.badge.clock" : "calendar.badge.exclamationmark")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.82))
 
                 Text(emptyTitle)
-                    .font(.system(size: layout.eventTitleFontSize, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.94))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.94))
                     .multilineTextAlignment(.center)
 
                 if let detail = emptyDetail {
                     Text(detail)
-                        .font(.system(size: layout.eventDetailFontSize))
-                        .foregroundStyle(Color.primary.opacity(0.62))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.white.opacity(0.55))
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
                 }
@@ -334,7 +449,6 @@ struct CalendarWidgetTileView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(layout.contentPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -365,9 +479,32 @@ struct CalendarWidgetTileView: View {
     /// Drops the icon (or spinner) when larger widget text no longer
     /// leaves room for it, so the message itself stays readable.
     private func emptyState(layout: LayoutMetrics) -> some View {
-        ViewThatFits(in: .vertical) {
-            emptyStateStack(layout: layout, showsIcon: true)
-            emptyStateStack(layout: layout, showsIcon: false)
+        Group {
+            if renderedSpan == .one {
+                dateOneUp(layout: layout, now: Date())
+            } else {
+                HStack(spacing: layout.contentGap) {
+                    dateBadge(size: layout.badgeSize, layout: layout, now: Date())
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(emptyTitle)
+                            .font(.system(size: layout.titleFontSize, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.94))
+                            .lineLimit(1)
+
+                        if let detail = emptyDetail {
+                            Text(detail)
+                                .font(.system(size: layout.detailFontSize, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.55))
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, layout.contentPadding + 2)
+                .padding(.vertical, layout.contentPadding)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -375,12 +512,12 @@ struct CalendarWidgetTileView: View {
     private func emptyStateStack(layout: LayoutMetrics, showsIcon: Bool) -> some View {
         VStack(alignment: .center, spacing: layout.stackSpacing) {
             if showsIcon {
-                if calendar.isLoading {
+                if isLoading {
                     ProgressView()
                         .controlSize(.small)
                         .tint(Color.primary.opacity(0.92))
                 } else {
-                    Image(systemName: calendar.lastErrorDescription == nil ? "calendar.badge.clock" : "calendar.badge.exclamationmark")
+                    Image(systemName: lastErrorDescription == nil ? "calendar.badge.clock" : "calendar.badge.exclamationmark")
                         .font(.system(size: layout.emptyIconSize, weight: .semibold))
                         .foregroundStyle(Color.primary.opacity(0.9))
                 }
@@ -488,29 +625,31 @@ struct CalendarWidgetTileView: View {
         let width = max(size.width, 1)
         let height = max(size.height, 1)
         let minSide = min(width, height)
-        let contentPadding = min(minSide * 0.12, minSide * 0.18)
-        let contentGap = min(minSide * 0.1, minSide * 0.18)
-        let stackSpacing = min(minSide * 0.05, minSide * 0.1)
+        let contentPadding = min(minSide * 0.12, 10)
+        let contentGap = min(minSide * 0.14, 12)
+        let stackSpacing = min(minSide * 0.05, 5)
 
         return LayoutMetrics(
             contentPadding: contentPadding,
             contentGap: contentGap,
             stackSpacing: stackSpacing,
+            badgeSize: min(max(minSide - contentPadding * 2, 28), 44),
+            actionButtonSize: min(max(minSide * 0.56, 26), 36),
             accentWidth: min(minSide * 0.09, 10),
             captionFontSize: min(minSide * 0.1, 11) * textScale,
-            titleFontSize: min(minSide * 0.17, renderedSpan == .one ? 14 : 16) * textScale,
+            titleFontSize: min(minSide * 0.22, renderedSpan == .one ? 13 : 15) * textScale,
             prominentFontSize: min(minSide * 0.27, 26) * textScale,
-            detailFontSize: min(minSide * 0.12, 13) * textScale,
+            detailFontSize: min(minSide * 0.18, 12.5) * textScale,
             emptyIconSize: min(minSide * 0.28, 28)
         )
     }
 
     private var emptyTitle: String {
-        if calendar.isLoading {
+        if isLoading {
             return "Loading Calendar"
         }
 
-        if calendar.lastErrorDescription != nil {
+        if lastErrorDescription != nil {
             return "Calendar Unavailable"
         }
 
@@ -518,7 +657,7 @@ struct CalendarWidgetTileView: View {
     }
 
     private var emptyDetail: String? {
-        if let lastErrorDescription = calendar.lastErrorDescription {
+        if let lastErrorDescription = lastErrorDescription {
             return lastErrorDescription
         }
 
@@ -647,6 +786,8 @@ private struct LayoutMetrics {
     let contentPadding: CGFloat
     let contentGap: CGFloat
     let stackSpacing: CGFloat
+    let badgeSize: CGFloat
+    let actionButtonSize: CGFloat
     let accentWidth: CGFloat
     let captionFontSize: CGFloat
     let titleFontSize: CGFloat
@@ -682,6 +823,7 @@ private struct ExpandedAgendaSection: Identifiable {
 
 private struct ExpandedEventRow: View {
     let event: CalendarEventSnapshot
+    var opensInGoogle = false
     let scheduleText: String
     let layout: ExpandedLayoutMetrics
 
@@ -689,39 +831,38 @@ private struct ExpandedEventRow: View {
 
     var body: some View {
         Button(action: openInCalendar) {
-            HStack(alignment: .top, spacing: layout.eventRowGap) {
-                RoundedRectangle(cornerRadius: layout.accentWidth / 2, style: .continuous)
-                    .fill(Color(nsColor: event.color).opacity(0.95))
-                    .frame(width: layout.accentWidth)
+            HStack(alignment: .top, spacing: 9) {
+                WidgetStatusDot(color: Color(nsColor: event.color).opacity(0.95), size: 7)
+                    .padding(.top, 5)
 
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(event.title)
-                        .font(.system(size: layout.eventTitleFontSize, weight: .semibold))
-                        .foregroundStyle(Color.primary.opacity(0.96))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.95))
                         .lineLimit(1)
                         .truncationMode(.tail)
 
                     Text(scheduleText)
-                        .font(.system(size: layout.eventDetailFontSize, weight: .medium))
-                        .foregroundStyle(Color.primary.opacity(0.66))
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(0.55))
                         .lineLimit(1)
                 }
 
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, layout.eventRowVerticalPadding)
-            .padding(.horizontal, layout.eventRowHorizontalPadding)
-            .contentShape(RoundedRectangle(cornerRadius: layout.eventRowCornerRadius, style: .continuous))
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .background(
-                RoundedRectangle(cornerRadius: layout.eventRowCornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(isHovered ? 0.14 : 0.06))
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.white.opacity(isHovered ? 0.08 : 0))
             )
             .animation(.easeOut(duration: 0.12), value: isHovered)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .contextMenu {
-            Button("Open in Calendar") {
+            Button(opensInGoogle ? "Open in Google Calendar" : "Open in Calendar") {
                 openInCalendar()
             }
 
@@ -755,6 +896,10 @@ private struct ExpandedEventRow: View {
     }
 
     private func openInCalendar() {
+        if let openURL = event.openURL {
+            NSWorkspace.shared.open(openURL)
+            return
+        }
         guard let url = URL(string: "ical://ekevent/\(event.eventIdentifier)?method=show&options=more") else {
             return
         }
