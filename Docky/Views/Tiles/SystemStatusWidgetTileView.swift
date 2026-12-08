@@ -28,13 +28,7 @@ struct SystemStatusWidgetTileView: View {
             let layout = layout(in: proxy.size, visibleMetricCount: max(1, metrics.count))
 
             ZStack {
-                Color(nsColor: backgroundTintColor)
-                    .dockyGlassBorder(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-
-                if !isWithinStack {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-                }
+                WidgetCardSurface(cornerRadius: cornerRadius, isWithinStack: isWithinStack)
 
                 content(metrics: metrics, layout: layout)
             }
@@ -77,7 +71,7 @@ struct SystemStatusWidgetTileView: View {
         VStack(spacing: layout.stackSpacing) {
             ZStack {
                 Circle()
-                    .stroke(Color.primary.opacity(0.14), lineWidth: layout.ringWidth)
+                    .stroke(Color.white.opacity(0.14), lineWidth: layout.ringWidth)
 
                 Circle()
                     .trim(from: 0, to: metric.progress)
@@ -88,12 +82,12 @@ struct SystemStatusWidgetTileView: View {
                     .rotationEffect(.degrees(-90))
 
                 Circle()
-                    .fill(Color.primary.opacity(0.06))
+                    .fill(Color.white.opacity(0.06))
                     .padding(layout.ringWidth + 1)
 
                 Image(systemName: metric.kind.symbolName)
                     .font(.system(size: layout.iconSize, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.9))
+                    .foregroundStyle(Color.white.opacity(0.92))
             }
             .frame(width: layout.circleDiameter, height: layout.circleDiameter)
 
@@ -101,7 +95,7 @@ struct SystemStatusWidgetTileView: View {
                 VStack(spacing: 0) {
                     Text(metric.primaryText)
                         .font(.system(size: layout.valueFontSize, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.primary.opacity(0.98))
+                        .foregroundStyle(Color.white.opacity(0.95))
                         .lineLimit(1)
                 }
             }

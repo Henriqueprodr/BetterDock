@@ -30,12 +30,17 @@ struct NowPlayingWidgetTileView: View {
             let expandedLayout = expandedLayout(in: proxy.size)
 
             ZStack {
-                Color(nsColor: prominentTintColor)
-                    .dockyGlassBorder(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-
-                if !isWithinStack {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                if !isExpanded {
+                    WidgetCardSurface(
+                        cornerRadius: cornerRadius,
+                        isWithinStack: isWithinStack,
+                        tint: Color(nsColor: prominentTintColor),
+                        tintStrength: 0.28
+                    )
+                } else {
+                    WidgetPopoverShell(title: "Now Playing", cornerRadius: cornerRadius, showsSettingsButton: false, padding: 0) {
+                        EmptyView()
+                    }
                 }
 
                 content(layout: layout)

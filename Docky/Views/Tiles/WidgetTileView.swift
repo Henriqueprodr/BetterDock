@@ -117,7 +117,9 @@ struct WidgetTileView: View {
                 tile: tile,
                 cornerRadius: cornerRadius,
                 renderedSpan: renderedSpan,
-                isWithinStack: isWithinStack
+                isWithinStack: isWithinStack,
+                isExpanded: isExpanded,
+                isExpandedPreviewOpen: isExpandedPreviewOpen
             )
         }
     }

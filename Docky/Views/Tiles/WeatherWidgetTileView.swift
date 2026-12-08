@@ -157,16 +157,13 @@ private struct WeatherWidgetContentView: View {
             let expandedLayout = expandedLayout(in: proxy.size)
 
             ZStack {
-                LinearGradient(
-                    colors: backgroundColors,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .dockyGlassBorder(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-
-                if !isWithinStack {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                if !isExpanded {
+                    WidgetCardSurface(
+                        cornerRadius: cornerRadius,
+                        isWithinStack: isWithinStack,
+                        tint: backgroundColors.first,
+                        tintStrength: 0.22
+                    )
                 }
 
                 content(layout: layout)
@@ -211,12 +208,14 @@ private struct WeatherWidgetContentView: View {
 
     @ViewBuilder
     private func expandedContent(layout: ExpandedLayoutMetrics) -> some View {
-        if permissionStatus != .granted {
-            permissionCTA(isExpanded: true)
-        } else if let snapshot {
-            expandedView(snapshot: snapshot, layout: layout)
-        } else {
-            expandedPlaceholder(layout: layout)
+        WidgetPopoverShell(title: "Weather", cornerRadius: cornerRadius, showsSettingsButton: false) {
+            if permissionStatus != .granted {
+                permissionCTA(isExpanded: true)
+            } else if let snapshot {
+                expandedView(snapshot: snapshot, layout: layout)
+            } else {
+                expandedPlaceholder(layout: layout)
+            }
         }
     }
 

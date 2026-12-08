@@ -28,13 +28,7 @@ struct RemindersWidgetTileView: View {
                 let layout = layout(in: proxy.size)
 
                 ZStack {
-                    Color(nsColor: backgroundTintColor)
-                        .dockyGlassBorder(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-
-                    if !isWithinStack {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-                    }
+                    WidgetCardSurface(cornerRadius: cornerRadius, isWithinStack: isWithinStack)
 
                     content(layout: layout, now: context.date)
                 }
@@ -92,22 +86,25 @@ struct RemindersWidgetTileView: View {
 
     private func twoUp(item: ReminderItemSnapshot, layout: LayoutMetrics, now: Date) -> some View {
         HStack(spacing: layout.contentGap) {
-            accent(item: item, layout: layout, now: now)
+            WidgetInsetBadge(size: min(max(layout.accentWidth * 4.2, 28), 42)) {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color(nsColor: accentColor(for: item, now: now)))
+            }
 
-            VStack(alignment: .leading, spacing: layout.stackSpacing) {
-                Text("UP NEXT")
-                    .font(.system(size: layout.captionFontSize, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.72))
-
-                Text(item.title)
-                    .font(.system(size: layout.titleFontSize, weight: .bold))
-                    .foregroundStyle(Color.primary.opacity(0.98))
-                    .lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    WidgetStatusDot(color: Color(nsColor: accentColor(for: item, now: now)), size: 7)
+                    Text(item.title)
+                        .font(.system(size: layout.titleFontSize, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.96))
+                        .lineLimit(1)
+                }
 
                 Text(reminderDetailLine(for: item, now: now))
                     .font(.system(size: layout.detailFontSize, weight: .medium))
-                    .foregroundStyle(Color.primary.opacity(0.82))
-                    .lineLimit(2)
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 0)
@@ -118,21 +115,24 @@ struct RemindersWidgetTileView: View {
 
     private func threeUp(item: ReminderItemSnapshot, layout: LayoutMetrics, now: Date) -> some View {
         HStack(spacing: layout.contentGap) {
-            accent(item: item, layout: layout, now: now)
+            WidgetInsetBadge(size: min(max(layout.accentWidth * 4.4, 30), 44)) {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color(nsColor: accentColor(for: item, now: now)))
+            }
 
-            VStack(alignment: .leading, spacing: layout.stackSpacing) {
-                Text("UP NEXT")
-                    .font(.system(size: layout.captionFontSize, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.72))
-
-                Text(item.title)
-                    .font(.system(size: layout.titleFontSize, weight: .bold))
-                    .foregroundStyle(Color.primary.opacity(0.98))
-                    .lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    WidgetStatusDot(color: Color(nsColor: accentColor(for: item, now: now)), size: 7)
+                    Text(item.title)
+                        .font(.system(size: layout.titleFontSize, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.96))
+                        .lineLimit(1)
+                }
 
                 Text(detailedDueLine(for: item, now: now))
                     .font(.system(size: layout.detailFontSize, weight: .medium))
-                    .foregroundStyle(Color.primary.opacity(0.82))
+                    .foregroundStyle(Color.white.opacity(0.55))
                     .lineLimit(1)
             }
 

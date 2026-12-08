@@ -39,12 +39,10 @@ struct SearchWidgetTileView: View {
         GeometryReader { proxy in
             let metrics = layout(in: proxy.size)
             ZStack {
-                Rectangle()
-                    .fill(.primary)
+                WidgetCardSurface(cornerRadius: cornerRadius, isWithinStack: isWithinStack)
                 content(metrics: metrics)
             }
             .colorScheme(.dark)
-            .padding(.horizontal, renderedSpan != .one ? 12 : 0)
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .onChange(of: isFieldFocused) { focused in
@@ -70,37 +68,30 @@ struct SearchWidgetTileView: View {
         case .one:
             Image(systemName: "magnifyingglass")
                 .font(.system(size: metrics.iconSize, weight: .semibold))
-                .foregroundStyle(.background)
+                .foregroundStyle(.white.opacity(0.9))
         case .two, .three, .four:
             HStack(spacing: metrics.iconTextSpacing) {
                 Image(systemName: "magnifyingglass")
                     .font(.body)
-                    .foregroundStyle(.primary)
-                    .opacity(0.9)
-                // ZStack so we can paint a black placeholder explicitly ,
-                // SwiftUI's TextField placeholder inherits secondary
-                // styling from the system, not the surrounding
-                // `.foregroundStyle(.black)`, so without the manual
-                // overlay it renders washed-out gray. The placeholder
-                // hides once typing starts.
+                    .foregroundStyle(.white.opacity(0.75))
                 ZStack(alignment: .leading) {
                     if query.isEmpty {
                         Text("Search Google")
                             .font(.system(size: NSFont.systemFontSize * textScale))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Color.white.opacity(0.45))
                     }
                     TextField("", text: $query)
                         .textFieldStyle(.plain)
                         .font(.system(size: NSFont.systemFontSize * textScale))
+                        .foregroundStyle(.white)
                         .focused($isFieldFocused)
                         .onSubmit(performSearch)
                         .background(.clear)
                 }
             }
-            .padding(.horizontal, metrics.horizontalInset)
+            .padding(.horizontal, metrics.horizontalInset + 6)
             .padding(.vertical, 4)
             .background(.clear)
-            .foregroundStyle(.background)
             .preferredColorScheme(.dark)
         }
     }
