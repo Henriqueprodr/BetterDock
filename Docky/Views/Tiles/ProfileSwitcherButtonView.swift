@@ -67,7 +67,7 @@ struct ProfileSwitcherButtonView: View {
     /// Width of the widest profile name. Sizes the scroll viewport so
     /// any item can travel to the centered position.
     private var maxNameWidth: CGFloat {
-        profileService.profiles.map { nameWidth($0.name) }.max() ?? ballSize
+        profileService.userProfiles.map { nameWidth($0.name) }.max() ?? ballSize
     }
 
     /// Width of the *currently active* profile's name. The capsule
@@ -82,12 +82,12 @@ struct ProfileSwitcherButtonView: View {
     /// item's own width so that item can scroll to center, regardless
     /// of whether it's the widest.
     private var leadingStripPadding: CGFloat {
-        guard let first = profileService.profiles.first else { return 0 }
+        guard let first = profileService.userProfiles.first else { return 0 }
         return max((viewportLength - nameWidth(first.name)) / 2, 0)
     }
 
     private var trailingStripPadding: CGFloat {
-        guard let last = profileService.profiles.last else { return 0 }
+        guard let last = profileService.userProfiles.last else { return 0 }
         return max((viewportLength - nameWidth(last.name)) / 2, 0)
     }
 
@@ -238,7 +238,7 @@ struct ProfileSwitcherButtonView: View {
         if isHorizontalScroll {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 24) {
-                    ForEach(profileService.profiles) { profile in
+                    ForEach(profileService.userProfiles) { profile in
                         Text(profile.name)
                             .font(.headline)
                             .lineLimit(1)
@@ -270,7 +270,7 @@ struct ProfileSwitcherButtonView: View {
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
-                    ForEach(profileService.profiles) { profile in
+                    ForEach(profileService.userProfiles) { profile in
                         Image(systemName: profile.symbolName)
                             .font(.headline)
                             .foregroundStyle(.white)

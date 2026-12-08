@@ -188,11 +188,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "profile":
             applyProfileAction(path: path, queryItems: queryItems)
         case "mode":
-            // docky-local://mode/<id>, /off, /stay; ?force=1 skips the wait
+            // docky-local://mode/<id>, /stay; ?force=1 skips the wait
             let target = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             let force = queryItems.contains { $0.name == "force" && $0.value != "0" }
             switch target {
-            case "", "off": ModeStore.shared.requestSwitch(to: nil, source: .user)
+            case "": break
             case "stay": ModeStore.shared.cancelPendingSwitch()
             case "ask": ModeCommandBar.shared.show()
             default: ModeStore.shared.requestSwitch(to: target, source: .user, bypassFriction: force)

@@ -47,18 +47,12 @@ final class DockFloatingPanel: NSPanel {
     override var canBecomeKey: Bool { acceptsKey }
     override var canBecomeMain: Bool { false }
 
-    /// Sizes to the content and sits centered just above the dock chrome.
+    /// Sizes to the content and sits centered just inside the dock chrome:
+    /// above a bottom dock, beside a left or right dock, below a top dock.
     func presentAboveDock() {
         let size = hosting.fittingSize
         setContentSize(size)
-        let dock = NSApp.windows.compactMap { $0 as? MainWindow }.first
-        let chrome = dock?.chromeScreenFrame() ?? NSScreen.main.map { CGRect(x: $0.frame.midX, y: $0.visibleFrame.minY, width: 0, height: 0) } ?? .zero
-        let screen = dock?.screen ?? NSScreen.main
-        var origin = CGPoint(x: chrome.midX - size.width / 2, y: chrome.maxY + 12)
-        if let visible = screen?.visibleFrame {
-            origin.x = min(max(origin.x, visible.minX + 8), visible.maxX - size.width - 8)
-            origin.y = min(origin.y, visible.maxY - size.height - 8)
-        }
+        let origin = DockAnchoredPlacement.origin(for: size)
         setFrameOrigin(origin)
         alphaValue = 0
         if acceptsKey {
@@ -73,6 +67,13 @@ final class DockFloatingPanel: NSPanel {
         }
     }
 
+    /// Re-measures the content and keeps the card anchored to the dock.
+    func refit() {
+        let size = hosting.fittingSize
+        setContentSize(size)
+        setFrameOrigin(DockAnchoredPlacement.origin(for: size))
+    }
+
     func dismissAnimated() {
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15
@@ -80,5 +81,48 @@ final class DockFloatingPanel: NSPanel {
         }, completionHandler: { [weak self] in
             self?.orderOut(nil)
         })
+    }
+}
+
+/// Where a floating card sits relative to the dock chrome. The card always
+/// lands on the screen-interior side of whichever edge the dock is on.
+enum DockAnchoredPlacement {
+    static let gap: CGFloat = 12
+    static let screenInset: CGFloat = 8
+
+    static func origin(for size: CGSize) -> CGPoint {
+        let dock = NSApp.windows.compactMap { $0 as? MainWindow }.first
+        let screen = dock?.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? .zero
+        let position = DockyPreferences.shared.windowPosition
+            .resolved(systemOrientation: DockSettingsService.shared.orientation)
+        let chrome = dock?.chromeScreenFrame() ?? fallbackChrome(in: screen, position: position)
+
+        var origin: CGPoint
+        switch position {
+        case .bottom:
+            origin = CGPoint(x: chrome.midX - size.width / 2, y: chrome.maxY + gap)
+        case .top:
+            origin = CGPoint(x: chrome.midX - size.width / 2, y: chrome.minY - gap - size.height)
+        case .left:
+            origin = CGPoint(x: chrome.maxX + gap, y: chrome.midY - size.height / 2)
+        case .right:
+            origin = CGPoint(x: chrome.minX - gap - size.width, y: chrome.midY - size.height / 2)
+        }
+        guard visible.width > 0 else { return origin }
+        origin.x = min(max(origin.x, visible.minX + screenInset), visible.maxX - size.width - screenInset)
+        origin.y = min(max(origin.y, visible.minY + screenInset), visible.maxY - size.height - screenInset)
+        return origin
+    }
+
+    /// A zero-size rect on the dock's edge, used when the dock window isn't up.
+    private static func fallbackChrome(in screen: NSScreen?, position: ResolvedDockWindowPosition) -> CGRect {
+        guard let frame = screen?.visibleFrame else { return .zero }
+        switch position {
+        case .bottom: return CGRect(x: frame.midX, y: frame.minY, width: 0, height: 0)
+        case .top: return CGRect(x: frame.midX, y: frame.maxY, width: 0, height: 0)
+        case .left: return CGRect(x: frame.minX, y: frame.midY, width: 0, height: 0)
+        case .right: return CGRect(x: frame.maxX, y: frame.midY, width: 0, height: 0)
+        }
     }
 }

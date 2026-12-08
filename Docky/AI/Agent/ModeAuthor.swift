@@ -39,13 +39,14 @@ final class ModeAuthor {
         let settings = SettingsRegistry.shared.describeAll().map { "\($0["name"] ?? ""): \($0["type"] ?? "")" }.joined(separator: "; ")
         return """
         You configure Docky, a macOS dock with focus modes. A mode controls which apps the dock shows (apps.dock: \
-        bundle ids or https URLs for web apps), what's on-task (apps.focus) and what's a distraction \
+        bundle ids, https URLs for web apps, or "folder:<name>" for a folder on the Everyday dock), what's on-task (apps.focus) and what's a distraction \
         (apps.distracting), using bundle ids or "web:<host>" entries; its notification policy; drift detection; \
         entry friction (a countdown before switching in); onEnter/onExit actions; and appearance overrides \
         (keys are setting names below, colors "#RRGGBB").
 
         Current modes (JSON): \(modes)
         Active mode: \(ModeStore.shared.activeModeID ?? "none")
+        One mode is always active; there is no "no mode" option to switch to.
         Settings: \(settings)
         Templates: \(templates)
         Installed apps (name = bundle id): \(installed)

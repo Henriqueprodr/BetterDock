@@ -201,6 +201,12 @@ final class SettingsRegistry {
         bool("runningApps", "Show running apps that aren't pinned",
              get: { prefs.showsRunningApps }, set: { prefs.showsRunningApps = $0 })
         bool("recentApps", "Show recent apps", get: { !prefs.hidesRecentApps }, set: { prefs.hidesRecentApps = !$0 })
+        bool("focusModeEnabled", "Enable Focus Mode drift alerts and entry friction",
+             get: { ModeStore.shared.isFocusModeEnabled }, set: { ModeStore.shared.isFocusModeEnabled = $0 })
+        bool("startsTimerOnModeClick", "Start a focus timer when clicking the active mode",
+             get: { ModeStore.shared.startsTimerOnModeClick }, set: { ModeStore.shared.startsTimerOnModeClick = $0 })
+        bool("showsAdjacentModesInSwitcher", "Show other mode icons next to the active mode in the dock",
+             get: { ModeStore.shared.showsAdjacentModesInSwitcher }, set: { ModeStore.shared.showsAdjacentModesInSwitcher = $0 })
 
         // Behavior
         bool("autohide", "Hide the dock until the pointer reaches the edge",

@@ -29,7 +29,9 @@ enum DriftNudgePresenter {
             countdown: hidesAppAfter,
             onBack: {
                 distractingApp?.hide()
-                if let first = mode.apps?.dock?.first(where: { !$0.contains("://") }) {
+                if let first = mode.apps?.dock?.first(where: {
+                    !$0.contains("://") && ModeStore.folderName(fromDockEntry: $0) == nil
+                }) {
                     WorkspaceService.shared.activateOrOpen(bundleIdentifier: first)
                 }
                 ActivityEngine.shared.resetDrift()

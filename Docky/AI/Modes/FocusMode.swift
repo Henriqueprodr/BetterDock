@@ -54,7 +54,8 @@ nonisolated struct FocusMode: Codable, Equatable, Identifiable, Sendable {
         /// Bundle ids or `web:<host>` entries that count as distractions.
         var distracting: [String]?
         /// Tiles to show for this mode when it has no `profileID`: bundle
-        /// ids, or `https://` URLs for web-app tiles.
+        /// ids, `https://` URLs for web-app tiles, or `folder:<name>` for a
+        /// folder on the Everyday dock.
         var dock: [String]?
     }
 
@@ -222,7 +223,7 @@ nonisolated enum FocusModeSchema {
                     "properties": [
                         "focus": stringArray,
                         "distracting": stringArray,
-                        "dock": stringArray,
+                        "dock": stringArray.merging(["description": "Dock tiles: bundle ids, https:// URLs for web apps, or folder:<name> for a folder on the Everyday dock"]) { $1 },
                     ],
                 ],
                 "entryFriction": [

@@ -23,8 +23,23 @@ struct ModesSettingsView: View {
         Form {
             Section("Modes") {
                 Toggle("Use modes", isOn: Binding(get: { store.isEnabled }, set: { store.isEnabled = $0 }))
-                Toggle("Shortcuts: ⌃⌥1–9 switch mode, ⌃⌥0 leaves", isOn: Binding(get: { ModeHotKeyService.shared.isEnabled }, set: { ModeHotKeyService.shared.isEnabled = $0 }))
-                Text("Modes change which apps the dock shows, what counts as on-task, and what happens to notifications. Switch from the Modes widget at the left of the dock, the divider's right-click menu, or the shortcuts. Writing, Building and Studying also switch on by themselves after two minutes of matching work. Your agent can edit modes too: see Automation.")
+                Toggle("Enable Focus Mode (off-task alerts & entry wait)", isOn: Binding(
+                    get: { store.isFocusModeEnabled },
+                    set: { store.isFocusModeEnabled = $0 }
+                ))
+                Toggle("Start focus timer when clicking active mode", isOn: Binding(
+                    get: { store.startsTimerOnModeClick },
+                    set: { store.startsTimerOnModeClick = $0 }
+                ))
+                Picker("Dock switcher display", selection: Binding(
+                    get: { store.showsAdjacentModesInSwitcher },
+                    set: { store.showsAdjacentModesInSwitcher = $0 }
+                )) {
+                    Text("Current mode + other modes").tag(true)
+                    Text("Current mode only").tag(false)
+                }
+                Toggle("Shortcuts: ⌃⌥1–9 switch mode", isOn: Binding(get: { ModeHotKeyService.shared.isEnabled }, set: { ModeHotKeyService.shared.isEnabled = $0 }))
+                Text("Modes organize which apps appear on your dock. Turn Focus Mode on when you want active off-task drift nudges and entry waits (such as the 30s Social countdown). Switch from the Modes widget on the dock, the divider menu, or ⌃⌥1–9.")
                     .font(.callout).foregroundStyle(.secondary)
 
                 ForEach(store.modes) { mode in
@@ -58,8 +73,6 @@ struct ModesSettingsView: View {
                         selectedID = nil
                     }
                     Button("Ask Claude…") { ModeCommandBar.shared.show() }
-                    Button("Leave Modes") { store.requestSwitch(to: nil, source: .user) }
-                        .disabled(store.activeModeID == nil)
                     Spacer()
                     Button("Reveal Mode Files") {
                         NSWorkspace.shared.activateFileViewerSelecting([ModeStore.directoryURL])
@@ -110,8 +123,13 @@ struct ModesSettingsView: View {
             }
 
             Section("Activity") {
-                Toggle("Watch what I'm doing to detect drift", isOn: boolDefault(ActivityEngine.enabledKey, default: true))
+                Toggle("Watch what I'm doing to detect drift (requires Focus Mode)", isOn: boolDefault(ActivityEngine.enabledKey, default: true))
+                    .disabled(!store.isFocusModeEnabled)
+                    .onChange(of: UserDefaults.standard.bool(forKey: ActivityEngine.enabledKey)) { _ in
+                        ActivityEngine.shared.refreshMonitoringState()
+                    }
                 Toggle("Read the current browser tab's website", isOn: boolDefault(ActivityEngine.readsBrowserURLsKey, default: true))
+                    .disabled(!store.isFocusModeEnabled)
                 Text("Each browser asks once for Automation permission. Nothing leaves your Mac: classification runs on-device.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let verdict = ActivityEngine.shared.latestVerdict, let snapshot = ActivityEngine.shared.latestSnapshot {
@@ -130,15 +148,11 @@ struct ModesSettingsView: View {
                 LabeledContent("Apple Intelligence") {
                     availabilityText(router.availability[.foundationModels], unavailable: router.foundationUnavailableReason ?? "Unavailable")
                 }
-                LabeledContent("Ollama") {
-                    availabilityText(router.availability[.ollama], unavailable: "Not installed or didn't start (Docky starts Ollama.app when needed)")
-                }
                 LabeledContent("Claude (your subscription)") {
                     availabilityText(router.availability[.claude], unavailable: "Sign in to Claude in Settings → Claude")
                 }
-                TextField("Ollama model", text: stringDefault(OllamaClassifier.modelKey, default: "gemma4"))
                 Button("Check Again") { Task { await router.refreshAvailability() } }
-                Text("Rules decide most events from your mode files in microseconds. Ambiguous ones go to Apple's on-device model, then a local Ollama model, and only if neither can answer to Claude with your subscription (at most 6 a minute, and each app/site/title is remembered). Claude sees the app name, window title and website, never notification text. Pick the \"never leaves the Mac\" order to turn Claude off here.")
+                Text("Rules decide most events from your mode files in microseconds. Ambiguous ones go to Apple's on-device model, and only if it can't answer to Claude with your subscription (at most 6 a minute, and each app/site/title is remembered). Claude sees the app name, window title and website, never notification text. Pick the \"never leaves the Mac\" order to turn Claude off here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -281,13 +295,6 @@ struct ModesSettingsView: View {
             set: { UserDefaults.standard.set($0, forKey: key) }
         )
     }
-
-    private func stringDefault(_ key: String, default value: String) -> Binding<String> {
-        Binding(
-            get: { UserDefaults.standard.string(forKey: key) ?? value },
-            set: { UserDefaults.standard.set($0, forKey: key) }
-        )
-    }
 }
 
 /// Form for the common mode fields. Everything else is in the JSON file.
@@ -306,7 +313,7 @@ private struct ModeEditor: View {
         TextField("What this mode is for (helps the classifier)", text: optional(\.classifierHint, default: ""), axis: .vertical)
             .lineLimit(2...4)
 
-        listField("Dock apps (bundle ids or https:// URLs, one per line)", \.dock)
+        listField("Dock apps (bundle ids, https:// URLs or folder:<name>, one per line)", \.dock)
         listField("On-task apps & sites (bundle ids or web:host)", \.focus)
         listField("Distractions (bundle ids or web:host)", \.distracting)
 

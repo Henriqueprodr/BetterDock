@@ -28,7 +28,27 @@ final class ActivityEngine {
     static let enabledKey = "docky.ai.activityEnabled"
 
     var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        ModeStore.shared.isFocusModeEnabled
+            && (UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true)
+    }
+
+    func refreshMonitoringState() {
+        if !isEnabled {
+            pendingEvaluation?.cancel()
+            pendingEvaluation = nil
+            classificationTask?.cancel()
+            classificationTask = nil
+            candidateTimer?.invalidate()
+            candidateTimer = nil
+            candidateModeID = nil
+            candidateSince = nil
+            resetDrift()
+        }
+        updatePolling()
+        if isEnabled {
+            scheduleEvaluation(after: 0.4)
+        }
+        StatusPublisher.shared.scheduleWrite()
     }
 
     private var readsBrowserURLs: Bool {

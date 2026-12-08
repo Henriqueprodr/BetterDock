@@ -39,7 +39,6 @@ final class DockyCommandRouter {
         ("mode.delete", "Delete a mode (args: id)"),
         ("mode.undo", "Restore the previous version of a mode (args: id)"),
         ("mode.switch", "Switch mode (args: id, force?)"),
-        ("mode.off", "Leave modes and restore the normal dock"),
         ("mode.stay", "Cancel a pending gated switch"),
         ("mode.author", "Have Claude create or edit a mode from an instruction (args: instruction)"),
         ("mode.schema", "JSON Schema for mode files"),
@@ -121,9 +120,6 @@ final class DockyCommandRouter {
             let id = try string("id", args)
             guard modes.mode(id: id) != nil else { throw DockyCommandError.notFound("Mode \(id)") }
             modes.requestSwitch(to: id, source: .agent, bypassFriction: args["force"]?.boolValue ?? false)
-            return ModeStatus.snapshot()
-        case "mode.off":
-            modes.requestSwitch(to: nil, source: .agent)
             return ModeStatus.snapshot()
         case "mode.stay":
             modes.cancelPendingSwitch()

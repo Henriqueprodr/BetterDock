@@ -10,7 +10,7 @@
 //
 //  On first launch with this feature enabled, `migrateFromLegacyTileStore`
 //  reads the existing top-level data straight off `DockyPreferences` and
-//  wraps it in a "Default" profile. Subsequent launches load profiles
+//  wraps it in an "Everyday" profile. Subsequent launches load profiles
 //  from `Keys.profiles` and skip migration.
 //
 
@@ -32,6 +32,13 @@ final class ProfileService {
         profiles.first(where: { $0.id == activeProfileID })
     }
 
+    /// Profiles the user made, excluding the ones `ModeStore` manages for
+    /// each mode's dock (`mode:<id>`). Modes are switched from the mode
+    /// strip in the dock, so profile pickers shouldn't offer them.
+    var userProfiles: [DockProfile] {
+        profiles.filter { !$0.id.hasPrefix(ModeStore.managedProfileID(for: "")) }
+    }
+
     private let defaults = UserDefaults.standard
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -39,6 +46,7 @@ final class ProfileService {
     private enum Keys {
         static let profiles = "docky.profiles"
         static let activeProfileID = "docky.activeProfileID"
+        static let renamedDefaultProfile = "docky.profiles.renamedDefaultToEveryday"
     }
 
     private init() {
@@ -50,15 +58,30 @@ final class ProfileService {
             self.activeProfileID = loaded.contains(where: { $0.id == storedActive })
                 ? storedActive
                 : loaded[0].id
+            renameDefaultProfileIfNeeded()
         } else {
             migrateFromLegacyTileStore()
         }
     }
 
+    /// The everyday dock used to be called "Default", which read like a
+    /// mode in the mode strip. Renamed once; later renames are left alone.
+    private func renameDefaultProfileIfNeeded() {
+        guard !defaults.bool(forKey: Keys.renamedDefaultProfile) else { return }
+        defaults.set(true, forKey: Keys.renamedDefaultProfile)
+        var changed = false
+        for index in profiles.indices
+            where profiles[index].name == "Default" && !profiles[index].id.hasPrefix(ModeStore.managedProfileID(for: "")) {
+            profiles[index].name = "Everyday"
+            changed = true
+        }
+        if changed { persist() }
+    }
+
     private func migrateFromLegacyTileStore() {
         let prefs = DockyPreferences.shared
         let initial = DockProfile(
-            name: "Default",
+            name: "Everyday",
             symbolName: "house.fill",
             pinnedItems: prefs.pinnedItems,
             trailingItems: prefs.trailingItems,

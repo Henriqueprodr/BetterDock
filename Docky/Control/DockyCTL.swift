@@ -90,7 +90,6 @@ enum DockyCTL {
             case "list": return ("mode.list", [:])
             case "get": return arg(1).map { ("mode.get", ["id": .string($0)]) }
             case "switch": return arg(1).map { ("mode.switch", ["id": .string($0), "force": .bool(flags.contains("--force"))]) }
-            case "off": return ("mode.off", [:])
             case "stay": return ("mode.stay", [:])
             case "delete": return arg(1).map { ("mode.delete", ["id": .string($0)]) }
             case "undo": return arg(1).map { ("mode.undo", ["id": .string($0)]) }
@@ -308,7 +307,7 @@ enum DockyCTL {
       dockyctl status                         current mode, focus, activity, held notifications
       dockyctl mode list | get <id> | path | schema
       dockyctl mode switch <id> [--force]     --force skips the mode's entry countdown
-      dockyctl mode off | stay                leave modes / cancel a pending switch
+      dockyctl mode stay                      cancel a pending switch
       dockyctl mode save <file.json | ->      create or replace a mode
       dockyctl mode delete <id> | undo <id>
       dockyctl mode author "<instruction>" [--dry-run]

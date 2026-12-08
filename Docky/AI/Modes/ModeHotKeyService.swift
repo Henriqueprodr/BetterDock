@@ -3,8 +3,8 @@
 //  Docky
 //
 //  Global mode shortcuts: ⌃⌥1…⌃⌥9 switch to the nth mode (with its entry
-//  friction), ⌃⌥0 leaves modes. Same Carbon hot-key mechanism as the
-//  Launchpad shortcut, under its own signature.
+//  friction). Same Carbon hot-key mechanism as the Launchpad shortcut,
+//  under its own signature.
 //
 
 import AppKit
@@ -19,9 +19,9 @@ final class ModeHotKeyService {
     private var hotKeyRefs: [EventHotKeyRef] = []
     private var handlerRef: EventHandlerRef?
 
-    /// kVK_ANSI_0 … kVK_ANSI_9
+    /// kVK_ANSI_1 … kVK_ANSI_9
     private static let digitKeyCodes: [UInt32] = [
-        UInt32(kVK_ANSI_0), UInt32(kVK_ANSI_1), UInt32(kVK_ANSI_2), UInt32(kVK_ANSI_3), UInt32(kVK_ANSI_4),
+        UInt32(kVK_ANSI_1), UInt32(kVK_ANSI_2), UInt32(kVK_ANSI_3), UInt32(kVK_ANSI_4),
         UInt32(kVK_ANSI_5), UInt32(kVK_ANSI_6), UInt32(kVK_ANSI_7), UInt32(kVK_ANSI_8), UInt32(kVK_ANSI_9),
     ]
 
@@ -45,9 +45,9 @@ final class ModeHotKeyService {
         hotKeyRefs.removeAll()
         guard isEnabled, ModeStore.shared.isEnabled else { return }
         let modifiers = UInt32(controlKey | optionKey)
-        for (digit, keyCode) in Self.digitKeyCodes.enumerated() {
+        for (index, keyCode) in Self.digitKeyCodes.enumerated() {
             var ref: EventHotKeyRef?
-            let id = EventHotKeyID(signature: signature, id: UInt32(digit))
+            let id = EventHotKeyID(signature: signature, id: UInt32(index + 1))
             if RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref) == noErr, let ref {
                 hotKeyRefs.append(ref)
             }
@@ -76,9 +76,8 @@ final class ModeHotKeyService {
             let digit = Int(hotKeyID.id)
             Task { @MainActor in
                 let store = ModeStore.shared
-                if digit == 0 {
-                    store.requestSwitch(to: nil, source: .user)
-                } else if digit <= store.modes.count {
+                if digit >= 1, digit <= store.modes.count {
+                    StartMenuService.shared.dismiss()
                     store.requestSwitch(to: store.modes[digit - 1].id, source: .user)
                 }
             }

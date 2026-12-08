@@ -46,7 +46,6 @@ struct MCPServer {
         Tool(name: "delete_mode", description: "Delete a mode (a backup is kept; undo_mode_change restores it).", command: "mode.delete", properties: idProperty, required: ["id"]),
         Tool(name: "undo_mode_change", description: "Restore the previous version of a mode.", command: "mode.undo", properties: idProperty, required: ["id"]),
         Tool(name: "switch_mode", description: "Switch to a mode. Gated modes count down first unless force is true.", command: "mode.switch", properties: ["id": ["type": "string"], "force": ["type": "boolean"]], required: ["id"]),
-        Tool(name: "leave_modes", description: "Leave modes and restore the normal dock.", command: "mode.off", properties: [:], required: []),
         Tool(name: "cancel_pending_switch", description: "Cancel a counting-down switch (the user's \"Stay\").", command: "mode.stay", properties: [:], required: []),
         Tool(name: "author_mode", description: "Have Claude (the user's subscription) write or edit a mode from a plain-language instruction. Pass id to edit an existing mode.", command: "mode.author", properties: ["instruction": ["type": "string"], "id": ["type": "string"], "dryRun": ["type": "boolean"]], required: ["instruction"], timeout: 180),
         Tool(name: "start_focus", description: "Start a focus session.", command: "focus.start", properties: ["minutes": ["type": "number"]], required: []),
